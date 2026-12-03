@@ -29,10 +29,11 @@ Depuis une appli SSH (sur iPhone : **Termius**, gratuite), Tailscale actif, conn
 (`100.77.166.58`, ton utilisateur DSM), puis :
 
 ```sh
-sudo sh -c 'docker run --rm --entrypoint cat ghcr.io/alexist13/tracol-life:latest /installer/install.sh | sh'
+sudo sh -c 'docker pull -q ghcr.io/alexist13/tracol-life:latest && docker run --rm --entrypoint cat ghcr.io/alexist13/tracol-life:latest /installer/install.sh | sh'
 ```
 
-Le script ([deploy/install.sh](deploy/install.sh)) vérifie tout (Docker, port, Tailscale), installe
+Le `docker pull` garantit la dernière version du script (sinon Docker réutilise l'ancienne
+image déjà présente). Le script ([deploy/install.sh](deploy/install.sh)) vérifie tout (Docker, port, Tailscale), installe
 les fichiers dans `/volume1/docker/tracol-life/`, démarre l'appli, crée le compte administrateur
 et ton compte, configure l'adresse HTTPS Tailscale et l'affiche à la fin. En cas de problème, il
 dit quoi faire ; on peut le relancer sans risque (données conservées).
