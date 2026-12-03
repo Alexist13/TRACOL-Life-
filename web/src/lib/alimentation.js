@@ -1,0 +1,80 @@
+import { pb } from "./pb.js";
+
+// Libellés et repères affichés (les calculs sont faits côté serveur, lib/nutrition.js).
+export const PORTIONS = [
+  { cle: "proteines", nom: "Protéines", emoji: "🥩", repere: "une paume", exemples: "viande, poisson, œufs, tofu, crevettes" },
+  { cle: "legumes", nom: "Légumes", emoji: "🥦", repere: "un poing", exemples: "crudités, légumes cuits, soupe, herbes du phở" },
+  { cle: "feculents", nom: "Féculents / fruits", emoji: "🍚", repere: "une main en coupe", exemples: "riz, nouilles, vermicelles, pain, pâtes, fruits" },
+  { cle: "gras", nom: "Matières grasses", emoji: "🧈", repere: "un pouce", exemples: "huile, beurre, sauce, fromage, cacahuètes" },
+  { cle: "plaisir", nom: "Plaisir", emoji: "🍰", repere: "une unité", exemples: "dessert, viennoiserie, chips, soda, bánh" },
+];
+
+export const TYPES_REPAS = [
+  { cle: "petit_dej", nom: "Petit-déj" },
+  { cle: "dejeuner", nom: "Déjeuner" },
+  { cle: "diner", nom: "Dîner" },
+  { cle: "collation", nom: "Collation" },
+];
+
+export const LIEUX = [
+  { cle: "maison", nom: "Maison" },
+  { cle: "restaurant", nom: "Restaurant" },
+  { cle: "cantine", nom: "Cantine" },
+];
+
+export const nomType = (cle) => TYPES_REPAS.find((t) => t.cle === cle)?.nom ?? cle;
+export const nomLieu = (cle) => LIEUX.find((l) => l.cle === cle)?.nom ?? cle;
+
+/** 2.5 → « 2,5 » */
+export const fmt = (x) => String(Math.round((Number(x) || 0) * 10) / 10).replace(".", ",");
+
+/** Résumé court d'un repas : « 🥩2 🥦1 🍚2 » */
+export function resume(r) {
+  return PORTIONS.filter((p) => Number(r[p.cle]) > 0)
+    .map((p) => `${p.emoji}${fmt(r[p.cle])}`)
+    .join(" ") || "rien de noté";
+}
+
+const owner = () => pb.authStore.record?.id;
+
+export const repasApi = {
+  bilan: (jour) => pb.send(`/api/tracol/nutrition/jour?date=${jour}`, { method: "GET" }),
+  duJour: (jour) => pb.collection("meals").getFullList({ filter: pb.filter("jour = {:jour}", { jour }), sort: "created", expand: "plats" }),
+  lire: (id) => pb.collection("meals").getOne(id, { expand: "plats" }),
+  creer: (data) => pb.collection("meals").create({ ...data, owner: owner() }),
+  modifier: (id, data) => pb.collection("meals").update(id, data),
+  supprimer: (id) => pb.collection("meals").delete(id),
+};
+
+export const platsApi = {
+  tous: () => pb.collection("dishes").getFullList({ sort: "-favori,-derniere_utilisation,nom" }),
+  lire: (id) => pb.collection("dishes").getOne(id),
+  creer: (data) => pb.collection("dishes").create({ ...data, owner: owner() }),
+  modifier: (id, data) => pb.collection("dishes").update(id, data),
+  supprimer: (id) => pb.collection("dishes").delete(id),
+  /** Compte une utilisation (pour classer les plats récents et fréquents). */
+  utilise: (plat) =>
+    pb.collection("dishes").update(plat.id, { "utilisations+": 1, derniere_utilisation: new Date().toISOString() }),
+};
+
+export const boissonsApi = {
+  duJour: (jour) => pb.collection("drinks").getFullList({ filter: pb.filter("jour = {:jour}", { jour }) }),
+  /** Fixe la quantité d'un type de boisson pour un jour (une seule ligne par jour et par type). */
+  async fixer(jour, type, quantite, existante) {
+    if (existante) return pb.collection("drinks").update(existante.id, { quantite });
+    return pb.collection("drinks").create({ owner: owner(), jour, type, quantite });
+  },
+};
+
+// Plats d'exemple, proposés quand la liste est vide (compositions approximatives, à ajuster).
+export const PLATS_EXEMPLES = [
+  { nom: "Phở bò (grand bol)", proteines: 1.5, legumes: 0.5, feculents: 2.5, gras: 0.5, plaisir: 0 },
+  { nom: "Bún chả", proteines: 1.5, legumes: 1, feculents: 2, gras: 1.5, plaisir: 0 },
+  { nom: "Cơm tấm sườn", proteines: 1.5, legumes: 0.5, feculents: 2.5, gras: 1.5, plaisir: 0 },
+  { nom: "Bún bò Nam Bộ", proteines: 1.5, legumes: 1.5, feculents: 2, gras: 1.5, plaisir: 0 },
+  { nom: "Gỏi cuốn (3 rouleaux)", proteines: 1, legumes: 1, feculents: 1, gras: 0.5, plaisir: 0 },
+  { nom: "Riz sauté maison", proteines: 1, legumes: 1, feculents: 2, gras: 1.5, plaisir: 0 },
+  { nom: "Pâtes bolognaise", proteines: 1, legumes: 0.5, feculents: 3, gras: 1.5, plaisir: 0 },
+  { nom: "Salade composée", proteines: 1, legumes: 2, feculents: 1, gras: 1.5, plaisir: 0 },
+  { nom: "Tartines beurre confiture", proteines: 0, legumes: 0, feculents: 2, gras: 1, plaisir: 0.5 },
+];
