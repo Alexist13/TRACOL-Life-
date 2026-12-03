@@ -1,108 +1,170 @@
 # Architecture de TRACOL Life
 
-Objectif : une application de suivi d'objectifs (santé, sport, finance, projets) pour le foyer,
-construite sur ce qui fait revenir chaque jour sur Duolingo : **une petite action quotidienne
-de moins de 2 minutes, une série (streak) à protéger, des XP, un rappel à heure fixe**.
+TRACOL Life est **l'application unique de gestion de ma vie** : alimentation, poids, objectifs,
+tâches, agenda, maison. Tout est centralisé ici, hébergé sur le NAS, utilisable sur iPhone, iPad
+et PC.
+
+Principes :
+
+1. **Tout au même endroit.** Pas d'aller-retour entre dix applis : l'appli lit les sources
+   externes (agenda, météo, NAS) et remplace les outils de saisie (ClickUp, notes).
+2. **Saisie en moins de 30 secondes sur le téléphone.** Le téléphone sert à noter et consulter ;
+   le PC sert aux sessions posées (revue de la semaine, objectifs, planification).
+3. **Le code calcule.** Scores, tendances, totaux : tout est calculé et testé. L'IA viendra plus
+   tard, pour commenter ou analyser une photo, jamais pour produire un chiffre non vérifié.
+4. **Les données restent à la maison.** Rien n'est exposé sur Internet ; l'accès à distance passe
+   par Tailscale.
+5. **Un utilisateur aujourd'hui, plusieurs demain.** Chaque donnée porte son propriétaire dès le
+   départ, pour ouvrir l'appli au foyer sans tout réécrire.
 
 ## Vue d'ensemble
 
 ```
-iPhone / PC (PWA installée sur l'écran d'accueil)
+iPhone / iPad / PC  (appli web installée sur l'écran d'accueil)
       │  HTTPS via Tailscale (https://<nas>.<tailnet>.ts.net)
       ▼
-NAS Synology : conteneur « tracol-life » (port 8095)
-  PocketBase  ── SQLite (pb_data, sauvegardé par les instantanés Btrfs du partage docker)
-   ├─ pb_public    : la page web (Svelte, compilée)
-   ├─ pb_hooks     : logique métier (série, XP, rappels) — le code calcule
-   └─ pb_migrations: schéma de la base
-      │
-      ├──► ntfy.sh : rappel à l'heure choisie + relance 1 h après si la journée n'est pas validée
-      ├──► (V2) Withings : poids récupéré automatiquement
-      ├──► (V2) Banque : transactions récupérées automatiquement
-      └──► (V3) Ollama sur le PC : commentaire du bilan hebdo (l'IA commente, ne calcule pas)
+NAS Synology — projet Docker « tracol-life »
+  ├─ conteneur tracol-life (PocketBase)
+  │    ├─ pb_public     : interface SvelteKit compilée (SPA + service worker)
+  │    ├─ pb_hooks      : logique métier, routes /api/tracol/*, tâches planifiées
+  │    ├─ pb_migrations : schéma de la base
+  │    └─ pb_data       : SQLite + fichiers (sauvegardé par les instantanés Btrfs)
+  │
+  └─ conteneur ntfy (serveur de notifications auto-hébergé)
+       └─ upstream-base-url = https://ntfy.sh  (réveil des iPhone uniquement, sans le contenu)
+
+Sources externes lues par les tâches planifiées :
+  Open-Meteo (météo Gardanne) · agenda (flux ICS) · état du NAS (n8n / ping des services)
+  Plus tard : Withings (poids), IA (photo de l'assiette, commentaires)
 ```
 
-### Pourquoi ces choix
+### Choix techniques
 
 | Choix | Raison |
 |---|---|
-| Hébergé sur le NAS | Poids, dépenses, objectifs : données sensibles, elles restent à la maison. |
-| PocketBase | Un seul binaire : base de données, comptes, règles d'accès, interface d'admin, tâches planifiées. Très peu de code à maintenir. |
-| PWA (page web installable) | Même appli sur iPhone et PC, pas d'App Store, mise à jour à l'ouverture. |
-| Tailscale `serve` | Vrai certificat HTTPS (obligatoire pour installer la PWA sur iPhone) sans rien ouvrir sur Internet. |
-| ntfy | Déjà utilisé pour le rapport de conso du PC ; fonctionne sur iPhone. |
-| GitHub + GHCR | Le code et les issues (feuille de route) sont sur GitHub ; chaque push sur `main` produit une image ; le NAS la **tire** toutes les heures (il n'est jamais exposé). |
+| **PocketBase** (un binaire Go, SQLite) | Base, comptes, règles d'accès, admin, fichiers, tâches planifiées (`cronAdd`) et routes en JavaScript (`pb_hooks`). Un seul fichier de données à sauvegarder. |
+| **SvelteKit** en mode statique (`adapter-static`, SPA) | Interface rapide sur téléphone, servie par PocketBase lui-même : un seul conteneur. |
+| **Appli web installable (PWA)** | Même appli sur iPhone, iPad et PC, sans App Store ; mise à jour à l'ouverture. |
+| **Tailscale `serve`** | Certificat HTTPS valide (obligatoire pour l'installation sur iPhone et l'accès à la caméra), rien d'ouvert sur Internet. |
+| **ntfy auto-hébergé** | Bilan du matin et rappels. Sur iPhone, les notifications instantanées passent forcément par Apple : le serveur relaie un simple signal de réveil par ntfy.sh (`upstream-base-url`), le texte reste sur le NAS. |
+| **GitHub** : code, issues, image Docker (GHCR) | Les issues sont la feuille de route et la liste de travail ; chaque push sur `main` produit une image que le NAS tire tout seul. |
+
+## Organisation du code
+
+```
+web/                     interface SvelteKit
+  src/routes/            un dossier par module (aujourdhui, alimentation, objectifs, taches…)
+  src/lib/               client PocketBase, composants, formatage
+server/
+  pb_hooks/              routes et tâches planifiées (*.pb.js)
+  pb_hooks/lib/          calculs purs, sans PocketBase → testés par `npm test`
+  pb_migrations/         schéma
+  tests/                 tests des calculs (node:test)
+deploy/                  docker-compose.yml du NAS, configuration ntfy, update.sh
+```
+
+Règle : tout calcul (score, portions, tendance du poids, contenu du bilan) vit dans `pb_hooks/lib/`
+sous forme de fonctions pures testées. Les hooks ne font que lire la base, appeler ces fonctions
+et écrire le résultat.
+
+## Modules
+
+### 1. Alimentation (priorité)
+
+**Objectifs** : perdre du poids et manger plus équilibré, avec une saisie **simple**.
+
+**Méthode des portions à la main**, sans balance de cuisine :
+
+| Portion | Mesure | Repère | Estimation (réglable) |
+|---|---|---|---|
+| 🥩 Protéines | une paume | viande, poisson, œufs, tofu | ~120 kcal |
+| 🥦 Légumes | un poing | crudités, légumes cuits, soupe | ~25 kcal |
+| 🍚 Féculents / fruits | une main en coupe | riz, nouilles, pain, pâtes, fruits | ~110 kcal |
+| 🧈 Matières grasses | un pouce | huile, beurre, sauce, fromage, noix | ~90 kcal |
+| 🍰 Plaisir | une unité | dessert, viennoiserie, chips, soda | ~200 kcal |
+
+- Un **repas** (petit-déjeuner, déjeuner, dîner, collation) = un nombre de portions de chaque type,
+  saisi avec des boutons + / −, avec le lieu (maison, restaurant, cantine).
+- **Plats enregistrés** : un plat maison ou vietnamien (phở, bún chả, cơm tấm…) est créé une
+  fois avec sa composition en portions, puis ajouté en un geste. Les derniers plats et les
+  favoris sont proposés en premier.
+- **Restaurant / cantine** : même saisie, avec un coefficient « plus gras » réglable.
+- **Suivi annexe** : alcool (verres), café (tasses), ressenti de faim et d'énergie après le repas
+  (1 à 5).
+- **Cibles du jour** par type de portion, réglables. Un **score d'équilibre** (0 à 100) et une
+  estimation des calories sont **calculés par le code** à partir des portions.
+- **Poids** : saisie manuelle en 5 secondes, puis automatique depuis la balance Withings.
+  Tendance par moyenne mobile sur 7 jours (le poids d'un jour seul ne veut rien dire).
+- **Plus tard** : photo de l'assiette analysée par une IA, qui propose les portions à valider.
+  Le modèle de données le prévoit (photo jointe au repas, champ `source`).
+
+### 2. Bilan du matin
+
+Tous les jours à **7 h 00**, une tâche planifiée calcule le bilan et l'envoie par ntfy, avec un
+lien vers la page « Aujourd'hui » de l'appli. Le bilan est aussi visible à tout moment dans l'appli.
+
+Contenu :
+- **Alimentation d'hier** : score, écarts par rapport aux cibles, tendance du poids.
+- **Aujourd'hui** : rendez-vous de l'agenda, tâches dues ou en retard, prochaines échéances.
+- **Objectifs** : court terme (semaine/mois), moyen terme (trimestre/année), long terme
+  (plusieurs années). Pour chacun : avancement et prochaine action.
+- **Météo de Gardanne et maison** : prévisions du jour, état du NAS et des services.
+
+### 3. Objectifs
+
+Trois horizons (court, moyen, long terme). Un objectif peut être chiffré (« 78 kg »,
+alimenté automatiquement par le poids) ou par étapes (une liste de prochaines actions qui
+deviennent des tâches). Revue hebdomadaire guidée, de préférence sur PC.
+
+### 4. Tâches et projets
+
+Remplace ClickUp : projets, tâches, échéances, priorités, saisie rapide sur le téléphone.
+Import unique des tâches ClickUp, puis abandon de ClickUp.
+
+### 5. Agenda, météo, maison
+
+- Agenda : lecture d'un ou plusieurs flux ICS privés (Google Agenda et/ou iCloud), en lecture seule.
+- Météo : Open-Meteo (gratuit, sans clé), prévisions pour Gardanne.
+- Maison : état des services du NAS (n8n, Plex, Zigbee2MQTT…), conso du PC (lue depuis n8n).
+
+### Plus tard
+
+Finances, santé et sport, IA (photo de l'assiette, commentaires du bilan), IA locale pour les
+données sensibles, ouverture au foyer (plusieurs utilisateurs).
+
+## Modèle de données (première version)
+
+Chaque collection a un champ `owner` (relation vers `users`). Les règles d'accès PocketBase
+limitent chaque enregistrement à son propriétaire.
+
+| Collection | Contenu |
+|---|---|
+| `users` | prénom, fuseau, sujet ntfy, heure du bilan, cibles de portions |
+| `meals` | jour, type de repas, lieu, portions (protéines, légumes, féculents, gras, plaisir), faim, énergie, photo (plus tard), source (`manuel`, `plat`, `photo`) |
+| `dishes` | plat enregistré : nom, composition en portions, favori, nombre d'utilisations |
+| `drinks` | jour, type (`alcool`, `cafe`), quantité |
+| `weights` | date, poids, source (`manuel`, `withings`) |
+| `goals` | titre, horizon (`court`, `moyen`, `long`), type (`chiffre`, `etapes`), départ, cible, échéance, état |
+| `projects` / `tasks` | projet, titre, échéance, priorité, état, lien vers un objectif, source (`clickup` pour l'import) |
+| `briefings` | jour, contenu calculé (JSON), date d'envoi : l'historique des bilans |
 
 ## Cycle de mise à jour
 
 ```
-push sur main ─► GitHub Actions : tests + build ─► image ghcr.io/alexist13/tracol-life:latest
-                                                          │
-NAS (Planificateur de tâches DSM, toutes les heures) ◄────┘  deploy/update.sh : pull + up -d
-                                                          │
-Téléphone : à la prochaine ouverture, le service worker récupère la nouvelle version
+push sur main ─► GitHub Actions : tests + build ─► ghcr.io/alexist13/tracol-life:latest
+NAS (Planificateur de tâches DSM, toutes les heures) : deploy/update.sh → pull + up -d
+Téléphone : à la prochaine ouverture, le service worker charge la nouvelle version
 ```
-
-## Modèle de données
-
-Un serveur = un foyer. Pas d'inscription publique : les comptes se créent dans l'admin PocketBase.
-
-| Collection | Contenu | Qui peut écrire |
-|---|---|---|
-| `users` | prénom, sujet ntfy, heure du rappel | soi-même |
-| `habits` | ce qu'on coche chaque jour (case ou nombre), domaine, XP | soi-même |
-| `entries` | réponse à une habitude pour un jour (fait, valeur, XP gagnés, source) | **serveur uniquement** |
-| `checkins` | journée validée + XP de la journée → fait la série | **serveur uniquement** |
-| `goals` | objectif `perso` ou `commun`, départ, cible, valeur actuelle, lien éventuel vers une habitude | créateur ; les objectifs communs sont modifiables par tout le foyer |
-
-`entries` et `checkins` ne s'écrivent que par la route `POST /api/tracol/checkin` : les XP ne
-peuvent pas être trafiqués depuis le navigateur. Le champ `source` prépare l'arrivée des
-données automatiques (`withings`, `banque`).
-
-## Règles du jeu (`server/pb_hooks/lib/stats.js`, testées par `npm test`)
-
-- **Valider sa journée** = répondre au check-in. Ça compte pour la série même si tout n'est pas fait :
-  on récompense le fait de revenir (comme une leçon Duolingo), les XP récompensent les actions.
-- **Série** : +1 par jour validé. Aujourd'hui non validé ne casse rien tant que la journée n'est pas finie.
-- **Jokers** ❄️ : 2 par semaine (lundi → dimanche). Un jour manqué consomme un joker au lieu de casser la série.
-- **Rattrapage** : on peut valider la veille (oubli du soir).
-- **XP** : 5 pour la présence + l'XP de chaque habitude faite. Niveau L atteint à 50 × L × (L − 1) XP (100, 300, 600, 1000…).
-- **Objectifs** : progression de 0 à 100 % dans les deux sens (perdre du poids ou épargner).
-  Lié à une habitude (ex. « Pesée »), il se met à jour tout seul.
-- **Foyer** : on voit la série de l'autre et s'il a validé aujourd'hui, rien de plus.
-
-## API
-
-| Route | Rôle |
-|---|---|
-| `GET /api/tracol/dashboard` | tout l'écran du jour : série, XP, habitudes, calendrier 28 jours, objectifs, foyer |
-| `POST /api/tracol/checkin` | `{ day?, answers: [{ habit, done?, value? }] }` |
-| `POST /api/tracol/notify-test` | envoie une notification de test au sujet ntfy de l'utilisateur |
-| `/api/collections/...` | API standard PocketBase (habitudes, objectifs, profil), protégée par les règles d'accès |
 
 ## Feuille de route
 
-**V1 (ce dépôt)** : check-in quotidien, série + jokers, XP et niveaux, objectifs perso/communs,
-rappels ntfy, multi-utilisateurs, PWA, déploiement automatique.
+Elle vit dans les **issues GitHub**, regroupées par jalon :
 
-**V2 — données automatiques (zéro saisie)**
-- **Poids Withings** : API officielle Withings (OAuth2, compte développeur gratuit), lecture des
-  mesures (`getmeas`) toutes les heures par une tâche planifiée → l'habitude « Pesée » se remplit
-  seule. Point à vérifier : Withings exige une adresse de retour (callback) qui n'est ni `localhost`
-  ni une IP ; l'adresse Tailscale `https://<nas>.ts.net/...` devrait convenir, sinon Tailscale Funnel
-  le temps de l'autorisation (une fois par an).
-- **Finance**, par ordre de priorité :
-  1. Synchronisation bancaire via **Enable Banking** (accès gratuit « Restricted Production » limité
-     à ses propres comptes ; GoCardless/Nordigen n'accepte plus de nouveaux inscrits). À vérifier :
-     couverture de Revolut et de la banque principale, renouvellement du consentement tous les 90 à 180 jours.
-  2. **Import CSV** du relevé Revolut (export depuis l'appli) en secours.
-  3. **Saisie globale** : « courses de la semaine ≈ 120 € » en une ligne.
-  4. **Ticket de caisse** : photo → OCR (Tesseract) → structuration par gpt-oss:20b. Moins utile si la banque est synchronisée.
-  - Catégorisation automatique (règles par commerçant, puis IA locale pour les inconnus) ; le
-    check-in quotidien propose seulement de classer les 2 ou 3 dépenses inconnues.
-  - Comptes perso et compte joint → budgets et objectifs perso / communs.
-
-**V3 — motivation**
-- Bilan du dimanche (chiffres calculés par le code, commentaire d'Ollama vérifié comme pour la conso du PC).
-- Défis du foyer (série commune, objectif de la semaine), badges.
-- Synchronisation des tâches projet avec ClickUp (via n8n).
+| Jalon | Contenu |
+|---|---|
+| **0 · Socle** | projet SvelteKit + PocketBase, connexion, navigation, PWA, image Docker, déploiement NAS, Tailscale |
+| **1 · Alimentation** | journal des repas en portions, plats enregistrés, boissons et ressenti, cibles et score, poids et tendance, historique |
+| **2 · Notifications et bilan du matin** | serveur ntfy sur le NAS, moteur du bilan, page « Aujourd'hui », envoi à 7 h |
+| **3 · Objectifs et tâches** | objectifs court/moyen/long, tâches et projets, import ClickUp, revue de la semaine |
+| **4 · Agenda, météo, maison** | flux ICS, Open-Meteo, état du NAS dans le bilan |
+| **5 · Plus tard** | Withings, photo de l'assiette par IA, finances, IA locale, foyer |

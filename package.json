@@ -1,8 +1,0 @@
-{
-  "name": "tracol-life",
-  "private": true,
-  "description": "Objectifs du foyer, façon Duolingo : une petite victoire par jour.",
-  "scripts": {
-    "test": "node --test server/tests/*.test.js"
-  }
-}
