@@ -3,6 +3,7 @@
   import { pb, api, errMsg } from "#lib/pb.js";
   import { session } from "#lib/session.svelte.js";
   import { THEMES, ACCENTS, FONDS, appliquer, normaliser } from "#lib/apparence.js";
+  import WithingsReglages from "#lib/WithingsReglages.svelte";
 
   let prenom = $state(session.user?.prenom || "");
   let bilanHeure = $state(session.user?.bilan_heure || "07:00");
@@ -80,6 +81,8 @@
   {#if erreur}<p class="error" role="alert">{erreur}</p>{/if}
   <button class="block" type="submit" disabled={enCours}>{enCours ? "Enregistrement…" : "Enregistrer"}</button>
 </form>
+
+<WithingsReglages />
 
 <section class="card">
   <h2>Apparence</h2>

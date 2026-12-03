@@ -83,10 +83,15 @@ export const poidsApi = {
   resume: (aujourdhui, jours = 90) => pb.send(`/api/tracol/poids?aujourdhui=${aujourdhui}&jours=${jours}`, { method: "GET" }),
   /** Une pesée par jour : une nouvelle saisie le même jour remplace la précédente. */
   async noter(jour, poids) {
-    const existant = await pb.collection("weights").getFirstListItem(pb.filter("jour = {:jour}", { jour })).catch(() => null);
+    // Seule la saisie manuelle du jour est remplacée (les pesées Withings ne sont jamais modifiées).
+    const existant = await pb.collection("weights").getFirstListItem(pb.filter("jour = {:jour} && source = 'manuel'", { jour })).catch(() => null);
     if (existant) return pb.collection("weights").update(existant.id, { poids, source: "manuel" });
     return pb.collection("weights").create({ owner: owner(), jour, poids, source: "manuel" });
   },
+};
+
+export const santeApi = {
+  dernieres: () => pb.send("/api/tracol/sante/dernieres", { method: "GET" }),
 };
 
 /** Variation signée : « −0,7 kg », « +0,2 kg », « stable ». */

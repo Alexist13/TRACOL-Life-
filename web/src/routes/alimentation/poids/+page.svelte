@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { errMsg } from "#lib/pb.js";
   import { aujourdhui } from "#lib/jour.js";
-  import { poidsApi, variation, fmt } from "#lib/alimentation.js";
+  import { poidsApi, santeApi, variation, fmt } from "#lib/alimentation.js";
   import CourbePoids from "#lib/CourbePoids.svelte";
 
   const auj = aujourdhui();
@@ -13,6 +13,18 @@
   let erreur = $state("");
   let message = $state("");
   let enCours = $state(false);
+  /** @type {Record<string, any>} */
+  let sante = $state({});
+
+  // Ordre d'affichage des mesures de santé (seules celles reçues s'affichent).
+  const ORDRE = ["masse_grasse_pct", "masse_grasse", "muscle", "eau", "os", "graisse_viscerale", "pouls", "vop", "tension_sys", "tension_dia", "spo2", "pas", "sommeil_duree", "sommeil_score"];
+  const lignesSante = $derived(ORDRE.filter((c) => sante[c]).map((c) => sante[c]));
+  const valeur = (m, v) => (m.unite === "s" ? `${Math.floor(v / 3600)} h ${String(Math.round((v % 3600) / 60)).padStart(2, "0")}` : `${fmt(v)}${m.unite ? " " + m.unite : ""}`);
+  const ecart = (m) => {
+    if (!m.avant || m.unite === "s") return "";
+    const d = Math.round((m.valeur - m.avant.valeur) * 10) / 10;
+    return Math.abs(d) < 0.05 ? "stable sur 1 mois" : `${d > 0 ? "+" : "−"}${fmt(Math.abs(d))} sur 1 mois`;
+  };
 
   async function charger() {
     try {
@@ -22,7 +34,10 @@
       erreur = errMsg(e);
     }
   }
-  onMount(charger);
+  onMount(() => {
+    charger();
+    santeApi.dernieres().then((r) => (sante = r)).catch(() => {});
+  });
 
   const ajuster = (d) => (saisie = Math.round((saisie + d) * 10) / 10);
 
@@ -81,6 +96,21 @@
   <p class="muted">Pas encore de pesée. Le mieux : tous les matins, au réveil, avant de manger.</p>
 {/if}
 
+{#if lignesSante.length}
+  <section class="card">
+    <h2>Composition et santé</h2>
+    {#each lignesSante as m (m.cle)}
+      <div class="mesure">
+        <span>{m.nom}</span>
+        <span class="droite"><strong>{valeur(m, m.valeur)}</strong>{#if ecart(m)}<span class="muted petit"> · {ecart(m)}</span>{/if}</span>
+      </div>
+    {/each}
+    <p class="muted petit">Dernières valeurs reçues de Withings.</p>
+  </section>
+{:else}
+  <p class="muted petit">Masse grasse, muscle, pouls… : connecte Withings dans <a href="/plus">Plus → Withings</a>.</p>
+{/if}
+
 <style>
   .reglage { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 12px; }
   .reglage button { width: 52px; font-size: 1.5rem; padding: 0; }
@@ -93,4 +123,8 @@
   .periodes button { flex: 1; min-height: 36px; padding: 4px; background: var(--card); color: var(--text); border: 1px solid var(--line); }
   .periodes button.actif { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
   .petit { font-size: 0.8rem; margin: 8px 0 0; }
+  .mesure { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .mesure:first-of-type { border-top: 0; }
+  .droite { text-align: right; }
+  .droite .petit { margin: 0; }
 </style>
