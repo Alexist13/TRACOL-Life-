@@ -49,7 +49,7 @@
         const e = r.etat;
         if (!r.demande && e && e.verifie >= depart) {
           if (e.resultat === "a_jour") message = "Tu as déjà la dernière version.";
-          else if (e.resultat === "erreur") (message = ""), (erreur = "Le NAS n'a pas pu télécharger la mise à jour. Réessaie plus tard.");
+          else if (e.resultat === "erreur") (message = ""), (erreur = `La mise à jour a échoué${e.detail ? " : " + e.detail : "."}`);
           else continue;
           return;
         }
@@ -75,6 +75,7 @@
       {#if info.etat}
         Dernière vérification : {heure(info.etat.verifie)} ({RESULTATS[info.etat.resultat] || info.etat.resultat}).
         Vérification automatique toutes les heures.
+        {#if info.etat.resultat === "erreur" && info.etat.detail}<br /><span class="detail">Détail : {info.etat.detail}</span>{/if}
       {:else}
         La mise à jour automatique n'est pas encore installée sur le NAS : relance une fois la commande
         d'installation depuis Termius.
@@ -87,3 +88,7 @@
   {#if message}<p class="ok" role="status">{message}</p>{/if}
   {#if erreur}<p class="error" role="alert">{erreur}</p>{/if}
 </section>
+
+<style>
+  .detail { font-size: 0.8rem; word-break: break-word; }
+</style>

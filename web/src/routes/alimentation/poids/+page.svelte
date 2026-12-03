@@ -106,6 +106,7 @@
       </div>
     {/each}
     <p class="muted petit">Dernières valeurs reçues de Withings.</p>
+    <a class="voir" href="/sante">Voir tous les graphiques santé ›</a>
   </section>
 {:else}
   <p class="muted petit">Masse grasse, muscle, pouls… : connecte Withings dans <a href="/plus">Plus → Withings</a>.</p>
@@ -126,5 +127,6 @@
   .mesure { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
   .mesure:first-of-type { border-top: 0; }
   .droite { text-align: right; }
+  .voir { display: block; margin-top: 10px; font-weight: 600; }
   .droite .petit { margin: 0; }
 </style>

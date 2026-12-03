@@ -100,6 +100,7 @@
   {:else}
     {#if etat.connecte}
       <p class="ok">Connecté · dernière synchro : {quand(etat.derniere_synchro)}</p>
+      <p><a href="/sante">Voir mes données santé ›</a></p>
       <p class="muted petit">Synchronisation automatique toutes les heures (poids, composition, pouls, activité, sommeil selon tes appareils).</p>
       <div class="actions">
         <button type="button" onclick={synchroniser} disabled={enCours}>{enCours ? "…" : "Synchroniser maintenant"}</button>
