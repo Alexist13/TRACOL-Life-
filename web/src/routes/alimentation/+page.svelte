@@ -5,6 +5,7 @@
   import { aujourdhui, decaler, libelleJour } from "#lib/jour.js";
   import { PORTIONS, repasApi, boissonsApi, poidsApi, nomType, nomLieu, resume, fmt, variation } from "#lib/alimentation.js";
   import Compteur from "#lib/Compteur.svelte";
+  import ConseilDuJour from "#lib/ConseilDuJour.svelte";
 
   const jour = $derived(page.url.searchParams.get("jour") || aujourdhui());
 
@@ -100,6 +101,10 @@
 {/if}
 
 <a class="btn ajouter" href={`/alimentation/repas?jour=${jour}`}>＋ Ajouter un repas</a>
+
+{#if jour === aujourdhui()}
+  {#key bilan}<ConseilDuJour compact />{/key}
+{/if}
 
 <section>
   <h2>Repas</h2>

@@ -260,3 +260,123 @@ routerAdd(
   },
   $apis.requireAuth("users"),
 );
+
+// ------------------------------------------------------------------ Objectif de poids et conseil du jour
+// Tout est calculé ici, sur le NAS : aucune donnée n'est envoyée à un service extérieur.
+
+// GET /api/tracol/objectif?aujourdhui=AAAA-MM-JJ → { objectif, ajustement, cibles }
+routerAdd(
+  "GET",
+  "/api/tracol/objectif",
+  (e) => {
+    const auj = String(e.request.url.query().get("aujourdhui") || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("Paramètre aujourdhui attendu au format AAAA-MM-JJ.");
+    const D = require(`${__hooks}/lib/donnees.js`);
+    const o = D.objectif(e.auth, auj);
+    return e.json(200, { objectif: o.prog, ajustement: o.ajustement, cibles: o.cibles });
+  },
+  $apis.requireAuth("users"),
+);
+
+// POST /api/tracol/objectif { cible, rythme, aujourdhui } : fixe l'objectif à partir du poids actuel.
+// POST /api/tracol/objectif { supprimer: true } : retire l'objectif.
+routerAdd(
+  "POST",
+  "/api/tracol/objectif",
+  (e) => {
+    const D = require(`${__hooks}/lib/donnees.js`);
+    const O = require(`${__hooks}/lib/objectif.js`);
+    const b = e.requestInfo().body || {};
+    const user = $app.findRecordById("users", e.auth.id);
+    if (b.supprimer) {
+      user.set("objectif_poids", null);
+      $app.save(user);
+      return e.json(200, { objectif: null });
+    }
+    const auj = String(b.aujourdhui || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("aujourdhui attendu au format AAAA-MM-JJ.");
+    const p = D.poids(e.auth.id, auj);
+    const brut = p.tendance ?? (p.dernier ? p.dernier.poids : null);
+    if (brut == null) throw new BadRequestError("Note d'abord ton poids du jour : il sert de point de départ.");
+    const depart = Math.round(brut * 10) / 10;
+    const ancien = D.json(user, "objectif_poids");
+    // Changer seulement la cible ou le rythme garde la date et le poids de départ.
+    const garder = ancien && O.normaliser(ancien);
+    const objectif = O.normaliser({ cible: Number(b.cible), rythme: b.rythme, depart: garder ? garder.depart : depart, debut: garder ? garder.debut : auj, ajuste: garder ? garder.ajuste : null });
+    if (!objectif) throw new BadRequestError("Poids cible invalide.");
+    if (objectif.cible >= depart) throw new BadRequestError(`Le poids cible doit être sous ton poids actuel (${String(depart).replace(".", ",")} kg).`);
+    user.set("objectif_poids", objectif);
+    $app.save(user);
+    return e.json(200, { objectif });
+  },
+  $apis.requireAuth("users"),
+);
+
+// POST /api/tracol/objectif/recommencer { aujourdhui } : repart du poids actuel (nouvelle date de départ).
+routerAdd(
+  "POST",
+  "/api/tracol/objectif/recommencer",
+  (e) => {
+    const D = require(`${__hooks}/lib/donnees.js`);
+    const auj = String((e.requestInfo().body || {}).aujourdhui || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("aujourdhui attendu au format AAAA-MM-JJ.");
+    const user = $app.findRecordById("users", e.auth.id);
+    const o = D.json(user, "objectif_poids");
+    const p = D.poids(e.auth.id, auj);
+    const brut = p.tendance ?? (p.dernier ? p.dernier.poids : null);
+    const depart = brut == null ? null : Math.round(brut * 10) / 10;
+    if (!o || depart == null) throw new BadRequestError("Pas d'objectif ou pas de poids récent.");
+    user.set("objectif_poids", { ...o, depart, debut: auj });
+    $app.save(user);
+    return e.json(200, { ok: true });
+  },
+  $apis.requireAuth("users"),
+);
+
+// POST /api/tracol/objectif/ajuster { aujourdhui } : applique l'ajustement de portions proposé.
+routerAdd(
+  "POST",
+  "/api/tracol/objectif/ajuster",
+  (e) => {
+    const D = require(`${__hooks}/lib/donnees.js`);
+    const auj = String((e.requestInfo().body || {}).aujourdhui || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("aujourdhui attendu au format AAAA-MM-JJ.");
+    const user = $app.findRecordById("users", e.auth.id);
+    const o = D.objectif(user, auj);
+    if (!o.ajustement) throw new BadRequestError("Aucun ajustement à faire pour l'instant.");
+    const perso = o.perso && typeof o.perso === "object" ? o.perso : {};
+    user.set("cibles_portions", { ...perso, cibles: { ...(perso.cibles || {}), ...o.ajustement.cibles } });
+    user.set("objectif_poids", { ...D.json(user, "objectif_poids"), ajuste: auj });
+    $app.save(user);
+    return e.json(200, { cibles: o.ajustement.cibles });
+  },
+  $apis.requireAuth("users"),
+);
+
+// GET /api/tracol/conseil?aujourdhui=AAAA-MM-JJ&heure=H → { prochain, points, objectif }
+routerAdd(
+  "GET",
+  "/api/tracol/conseil",
+  (e) => {
+    const D = require(`${__hooks}/lib/donnees.js`);
+    const P = require(`${__hooks}/lib/poids.js`);
+    const { conseilDuJour } = require(`${__hooks}/lib/conseil.js`);
+    const q = e.request.url.query();
+    const auj = String(q.get("aujourdhui") || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("Paramètre aujourdhui attendu au format AAAA-MM-JJ.");
+    const heure = Math.max(0, Math.min(23, parseInt(q.get("heure") || "12", 10) || 0));
+    const n = P.numJour(auj);
+    const o = D.objectif(e.auth, auj);
+    const parJour = D.alimentation(e.auth.id, P.versJour(n - 7), auj);
+    const semaine = [];
+    let faims = [];
+    for (let i = 7; i >= 1; i--) {
+      const j = P.versJour(n - i);
+      semaine.push(D.bilan(parJour, j, o.perso));
+      faims = faims.concat((parJour[j] || { faims: [] }).faims);
+    }
+    const c = conseilDuJour({ bilan: D.bilan(parJour, auj, o.perso), heure, semaine, faims, objectif: o.prog, ajustement: o.ajustement, numeroJour: n });
+    return e.json(200, { ...c, objectif: o.prog, ajustement: o.ajustement });
+  },
+  $apis.requireAuth("users"),
+);
