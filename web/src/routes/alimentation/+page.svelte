@@ -154,7 +154,7 @@
   .score strong { font-size: 1.7rem; line-height: 1; }
   .score span { font-size: 0.75rem; color: var(--muted); }
   .score.bon { border-color: var(--primary); }
-  .score.moyen { border-color: #e0a100; }
+  .score.moyen { border-color: var(--warn); }
   .score.faible { border-color: var(--danger); }
   .infos p { margin: 2px 0; }
   .kcal strong { font-size: 1.15rem; }
@@ -167,7 +167,7 @@
   .barre { grid-column: 1 / -1; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
   .rempli { height: 100%; border-radius: 5px; transition: width 0.3s; }
   .rempli.bon { background: var(--primary); }
-  .rempli.manque { background: #e0a100; }
+  .rempli.manque { background: var(--warn); }
   .rempli.exces { background: var(--danger); }
 
   .ajouter { width: 100%; margin: 4px 0 20px; font-size: 1.05rem; min-height: 52px; }

@@ -13,6 +13,19 @@
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>TRACOL Life</title>
+    <script>
+      // Apparence appliquée avant l'affichage (évite un éclair de la mauvaise couleur).
+      // Même logique que lib/apparence.js.
+      (function () {
+        var a = {};
+        try { a = JSON.parse(localStorage.getItem("tracol-apparence") || "{}") || {}; } catch (e) {}
+        var h = document.documentElement;
+        var sombre = a.theme === "sombre" || (a.theme !== "clair" && matchMedia("(prefers-color-scheme: dark)").matches);
+        h.setAttribute("data-mode", sombre ? "dark" : "light");
+        h.setAttribute("data-accent", a.accent || "vert");
+        h.setAttribute("data-fond", a.fond || "doux");
+      })();
+    </script>
     %sveltekit.head%
   </head>
   <body>

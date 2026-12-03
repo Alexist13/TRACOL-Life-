@@ -130,6 +130,6 @@
   .actions button { flex: 1; }
   .liste { margin-top: 16px; }
   .plat { display: flex; align-items: center; gap: 4px; padding: 6px; margin-bottom: 8px; }
-  .etoile { background: none; color: #e0a100; font-size: 1.4rem; width: 44px; padding: 0; }
+  .etoile { background: none; color: var(--warn); font-size: 1.4rem; width: 44px; padding: 0; }
   .corps { flex: 1; background: none; color: var(--text); flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; font-weight: 400; padding: 6px 8px; }
 </style>

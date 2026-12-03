@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { pb, api, errMsg } from "#lib/pb.js";
   import { session } from "#lib/session.svelte.js";
+  import { THEMES, ACCENTS, FONDS, appliquer, normaliser } from "#lib/apparence.js";
 
   let prenom = $state(session.user?.prenom || "");
   let bilanHeure = $state(session.user?.bilan_heure || "07:00");
@@ -39,6 +40,22 @@
     }
   }
 
+  let apparence = $state(normaliser(session.user?.apparence));
+  let erreurApparence = $state("");
+  const sombre = $derived(typeof document !== "undefined" && apparence && document.documentElement.dataset.mode === "dark");
+
+  /** Change un réglage d'apparence : effet immédiat, puis enregistrement dans le profil. */
+  async function changerApparence(cle, valeur) {
+    apparence = appliquer({ ...apparence, [cle]: valeur });
+    erreurApparence = "";
+    if (!session.user) return;
+    try {
+      await pb.collection("users").update(session.user.id, { apparence });
+    } catch (e) {
+      erreurApparence = errMsg(e);
+    }
+  }
+
   function deconnecter() {
     pb.authStore.clear();
   }
@@ -64,6 +81,35 @@
   <button class="block" type="submit" disabled={enCours}>{enCours ? "Enregistrement…" : "Enregistrer"}</button>
 </form>
 
+<section class="card">
+  <h2>Apparence</h2>
+  <p class="etiquette">Thème</p>
+  <div class="segments" role="radiogroup" aria-label="Thème">
+    {#each THEMES as t (t.cle)}
+      <button type="button" role="radio" aria-checked={apparence.theme === t.cle} class:actif={apparence.theme === t.cle} onclick={() => changerApparence("theme", t.cle)}>{t.nom}</button>
+    {/each}
+  </div>
+  <p class="muted petit">Auto suit le réglage clair/sombre de l'appareil.</p>
+
+  <p class="etiquette">Couleur</p>
+  <div class="pastilles" role="radiogroup" aria-label="Couleur principale">
+    {#each ACCENTS as a (a.cle)}
+      <button type="button" role="radio" aria-checked={apparence.accent === a.cle} aria-label={a.nom} title={a.nom} class="pastille" class:actif={apparence.accent === a.cle} style:background={a.pastille[sombre ? 1 : 0]} onclick={() => changerApparence("accent", a.cle)}></button>
+    {/each}
+  </div>
+
+  <p class="etiquette">Fond</p>
+  <div class="fonds" role="radiogroup" aria-label="Fond">
+    {#each FONDS as f (f.cle)}
+      <button type="button" role="radio" aria-checked={apparence.fond === f.cle} class="fond" class:actif={apparence.fond === f.cle} onclick={() => changerApparence("fond", f.cle)}>
+        <span class="apercu" style:background={f.pastille[sombre ? 1 : 0]}></span>
+        {f.nom}
+      </button>
+    {/each}
+  </div>
+  {#if erreurApparence}<p class="error" role="alert">{erreurApparence}</p>{/if}
+</section>
+
 <div class="card">
   <h2>Compte</h2>
   <p class="muted">Connecté en tant que {session.user?.email}</p>
@@ -75,4 +121,17 @@
 <style>
   form button { margin-top: 16px; }
   .centre { text-align: center; }
+  .etiquette { font-weight: 600; margin: 14px 0 6px; }
+  .etiquette:first-of-type { margin-top: 4px; }
+  .petit { font-size: 0.8rem; margin: 6px 0 0; }
+  .segments { display: flex; gap: 6px; }
+  .segments button { flex: 1; background: var(--card); color: var(--text); border: 1px solid var(--line); }
+  .segments button.actif { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+  .pastilles { display: flex; flex-wrap: wrap; gap: 12px; }
+  .pastille { width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; border: 3px solid var(--card); box-shadow: 0 0 0 1px var(--line); }
+  .pastille.actif { box-shadow: 0 0 0 3px var(--text); }
+  .fonds { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .fond { justify-content: flex-start; background: var(--card); color: var(--text); border: 1px solid var(--line); font-weight: 600; }
+  .fond.actif { border: 2px solid var(--primary); }
+  .apercu { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); flex: 0 0 auto; }
 </style>

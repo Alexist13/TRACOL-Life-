@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import { session, rafraichirSession } from "#lib/session.svelte.js";
   import Icone from "#lib/Icone.svelte";
+  import { appliquer, locale, suivreSysteme } from "#lib/apparence.js";
 
   /** @type {{ children: import('svelte').Snippet }} */
   let { children } = $props();
@@ -20,7 +21,14 @@
   const publique = $derived(page.url.pathname.startsWith("/connexion"));
 
   onMount(() => {
+    appliquer(locale());
+    suivreSysteme();
     rafraichirSession();
+  });
+
+  // L'apparence enregistrée dans le profil l'emporte (même apparence sur tous les appareils).
+  $effect(() => {
+    if (session.user?.apparence) appliquer(session.user.apparence);
   });
 
   // Garde : sans session, on part sur l'écran de connexion (et inversement).
