@@ -37,3 +37,31 @@ routerAdd(
   },
   $apis.requireAuth("users"),
 );
+
+// Poids : série, tendance sur 7 jours et variations (calculées par lib/poids.js).
+// GET /api/tracol/poids?jours=90&aujourdhui=AAAA-MM-JJ (le jour local est donné par l'appareil)
+routerAdd(
+  "GET",
+  "/api/tracol/poids",
+  (e) => {
+    const P = require(`${__hooks}/lib/poids.js`);
+    const q = e.request.url.query();
+    const auj = String(q.get("aujourdhui") || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("Paramètre aujourdhui attendu au format AAAA-MM-JJ.");
+    const jours = Math.max(7, Math.min(730, parseInt(q.get("jours") || "90", 10) || 90));
+    // On remonte 7 jours de plus pour que la tendance du premier jour affiché soit complète.
+    const depuis = P.versJour(P.numJour(auj) - jours - 7);
+    const mesures = $app
+      .findRecordsByFilter("weights", "owner = {:owner} && jour >= {:depuis} && jour <= {:auj}", "jour", 0, 0, {
+        owner: e.auth.id,
+        depuis,
+        auj,
+      })
+      .map((r) => ({ jour: r.getString("jour"), poids: r.getFloat("poids") }));
+    const res = P.resume(mesures, auj);
+    const debut = P.versJour(P.numJour(auj) - jours);
+    res.serie = res.serie.filter((x) => x.jour >= debut);
+    return e.json(200, { aujourdhui: auj, jours, ...res });
+  },
+  $apis.requireAuth("users"),
+);

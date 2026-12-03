@@ -78,3 +78,20 @@ export const PLATS_EXEMPLES = [
   { nom: "Salade composée", proteines: 1, legumes: 2, feculents: 1, gras: 1.5, plaisir: 0 },
   { nom: "Tartines beurre confiture", proteines: 0, legumes: 0, feculents: 2, gras: 1, plaisir: 0.5 },
 ];
+
+export const poidsApi = {
+  resume: (aujourdhui, jours = 90) => pb.send(`/api/tracol/poids?aujourdhui=${aujourdhui}&jours=${jours}`, { method: "GET" }),
+  /** Une pesée par jour : une nouvelle saisie le même jour remplace la précédente. */
+  async noter(jour, poids) {
+    const existant = await pb.collection("weights").getFirstListItem(pb.filter("jour = {:jour}", { jour })).catch(() => null);
+    if (existant) return pb.collection("weights").update(existant.id, { poids, source: "manuel" });
+    return pb.collection("weights").create({ owner: owner(), jour, poids, source: "manuel" });
+  },
+};
+
+/** Variation signée : « −0,7 kg », « +0,2 kg », « stable ». */
+export function variation(v) {
+  if (v == null) return "–";
+  if (Math.abs(v) < 0.05) return "stable";
+  return `${v > 0 ? "+" : "−"}${fmt(Math.abs(v))} kg`;
+}

@@ -3,7 +3,7 @@
   import { goto } from "$app/navigation";
   import { errMsg } from "#lib/pb.js";
   import { aujourdhui, decaler, libelleJour } from "#lib/jour.js";
-  import { PORTIONS, repasApi, boissonsApi, nomType, nomLieu, resume, fmt } from "#lib/alimentation.js";
+  import { PORTIONS, repasApi, boissonsApi, poidsApi, nomType, nomLieu, resume, fmt, variation } from "#lib/alimentation.js";
   import Compteur from "#lib/Compteur.svelte";
 
   const jour = $derived(page.url.searchParams.get("jour") || aujourdhui());
@@ -16,6 +16,8 @@
   let boissons = $state({});
   let erreur = $state("");
   let charge = $state(false);
+  /** @type {any} */
+  let poids = $state(null);
 
   async function charger(j) {
     erreur = "";
@@ -33,6 +35,10 @@
 
   $effect(() => {
     charger(jour);
+  });
+
+  $effect(() => {
+    poidsApi.resume(aujourdhui(), 30).then((r) => (poids = r)).catch(() => {});
   });
 
   async function boire(type, quantite) {
@@ -122,6 +128,15 @@
   </div>
 </section>
 
+<a class="card poids" href="/alimentation/poids">
+  <span>⚖️ <strong>Poids</strong></span>
+  {#if poids?.tendance != null}
+    <span><strong>{fmt(poids.tendance)} kg</strong> <span class="muted">· 7 j : {variation(poids.variation7)}</span></span>
+  {:else}
+    <span class="muted">Noter mon poids ›</span>
+  {/if}
+</a>
+
 <p class="liens"><a href="/alimentation/plats">Mes plats enregistrés</a></p>
 
 <style>
@@ -165,5 +180,6 @@
   .boissons { margin-top: 20px; }
   .ligne { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .ligne + .ligne { margin-top: 10px; }
+  .poids { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: inherit; text-decoration: none; }
   .liens { text-align: center; }
 </style>
