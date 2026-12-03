@@ -1,0 +1,12 @@
+# À copier sur le NAS dans /volume1/docker/tracol-life/
+services:
+  tracol-life:
+    image: ghcr.io/alexist13/tracol-life:latest
+    container_name: tracol-life
+    restart: unless-stopped
+    ports:
+      - "8095:8090" # 8090 est gardé pour le futur hub « Mes outils »
+    environment:
+      TZ: Europe/Paris
+    volumes:
+      - /volume1/docker/tracol-life/pb_data:/pb/pb_data

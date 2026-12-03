@@ -1,0 +1,12 @@
+{
+  "name": "tracol-life",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"server/tests/*.test.js\"",
+    "pb:install": "sh scripts/pb-install.sh",
+    "dev:pb": "sh scripts/dev-pb.sh",
+    "dev:web": "npm --prefix web run dev",
+    "build": "npm --prefix web run build"
+  }
+}

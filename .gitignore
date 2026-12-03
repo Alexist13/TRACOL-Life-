@@ -1,5 +1,7 @@
 node_modules/
-web/dist/
+web/build/
+web/.svelte-kit/
+.pb/
 pb_data/
 .env
 .DS_Store
