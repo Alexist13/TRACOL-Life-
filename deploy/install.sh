@@ -205,21 +205,36 @@ else
   else
     TSIP=$(tailscale ip -4 2> /dev/null | head -n1)
     ok "nom Tailscale du NAS : $NOM ($TSIP)"
-    for P in 443 8443; do
-      tailscale serve --bg --https=$P "http://127.0.0.1:$PORT" > /tmp/tracol-serve.log 2>&1 || continue
-      [ "$P" = "443" ] && URL="https://$NOM" || URL="https://$NOM:$P"
-      info "vérification de $URL …"
-      j=0
-      # --resolve : le NAS ne résout pas toujours ses propres noms Tailscale.
-      until curl -fsS --max-time 15 --resolve "$NOM:$P:$TSIP" "$URL/api/health" > /dev/null 2>&1; do
-        j=$((j + 1))
-        [ $j -ge 8 ] && break
-        sleep 4 # le premier certificat peut prendre quelques secondes
+    EXISTANT=$(tailscale serve status 2> /dev/null)
+    if printf '%s' "$EXISTANT" | grep -q "127.0.0.1:$PORT"; then
+      # Déjà configuré lors d'une installation précédente : on n'y touche pas.
+      ADRESSE=$(printf '%s' "$EXISTANT" | grep -o 'https://[^ ]*' | head -n1)
+      ok "adresse HTTPS déjà configurée"
+    elif ! ip -4 addr 2> /dev/null | grep -q "inet $TSIP/"; then
+      # Sur Synology, Tailscale tourne souvent en « userspace » : le NAS ne peut pas se joindre
+      # lui-même par son adresse Tailscale, donc pas de vérification possible d'ici.
+      # Le port 8443 évite tout conflit avec DSM, qui occupe déjà le 443.
+      if tailscale serve --bg --https=8443 "http://127.0.0.1:$PORT" > /tmp/tracol-serve.log 2>&1; then
+        ADRESSE="https://$NOM:8443"
+        info "Tailscale en mode « userspace » : vérifie l'adresse depuis l'iPhone."
+      fi
+    else
+      for P in 443 8443; do
+        tailscale serve --bg --https=$P "http://127.0.0.1:$PORT" > /tmp/tracol-serve.log 2>&1 || continue
+        [ "$P" = "443" ] && URL="https://$NOM" || URL="https://$NOM:$P"
+        info "vérification de $URL (jusqu'à 2 minutes) …"
+        j=0
+        # --resolve : le NAS ne résout pas toujours ses propres noms Tailscale.
+        until curl -fsS --max-time 10 --resolve "$NOM:$P:$TSIP" "$URL/api/health" > /dev/null 2>&1; do
+          j=$((j + 1))
+          [ $j -ge 8 ] && break
+          sleep 4 # le premier certificat peut prendre quelques secondes
+        done
+        if [ $j -lt 8 ]; then ADRESSE="$URL"; break; fi
+        tailscale serve --https=$P off > /dev/null 2>&1
+        attention "le port $P ne fonctionne pas, essai suivant"
       done
-      if [ $j -lt 8 ]; then ADRESSE="$URL"; break; fi
-      tailscale serve --https=$P off > /dev/null 2>&1
-      attention "le port $P ne fonctionne pas, essai suivant"
-    done
+    fi
     if [ -n "$ADRESSE" ]; then
       ok "appli accessible sur $ADRESSE"
     else
