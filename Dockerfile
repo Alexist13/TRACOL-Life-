@@ -20,6 +20,9 @@ RUN apk add --no-cache ca-certificates tzdata \
 COPY server/pb_migrations /pb/pb_migrations
 COPY server/pb_hooks /pb/pb_hooks
 COPY --from=web /web/build /pb/pb_public
+# Script d'installation, lancé depuis le NAS :
+#   docker run --rm --entrypoint cat <image> /installer/install.sh | sh
+COPY deploy /installer
 ARG BUILD_ID=dev
 ENV BUILD_ID=$BUILD_ID TZ=Europe/Paris
 
