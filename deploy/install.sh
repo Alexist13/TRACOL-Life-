@@ -97,6 +97,7 @@ services:
       TZ: Europe/Paris
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - /root/.docker:/root/.docker:ro # identifiants « docker login » du NAS (si l'image est privée)
       - /volume1/docker/tracol-life:/volume1/docker/tracol-life
 FIN_COMPOSE
 ok "docker-compose.yml"
