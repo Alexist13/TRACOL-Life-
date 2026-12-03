@@ -4,6 +4,7 @@
   import { session } from "#lib/session.svelte.js";
   import { THEMES, ACCENTS, FONDS, appliquer, normaliser } from "#lib/apparence.js";
   import WithingsReglages from "#lib/WithingsReglages.svelte";
+  import MiseAJour from "#lib/MiseAJour.svelte";
 
   let prenom = $state(session.user?.prenom || "");
   let bilanHeure = $state(session.user?.bilan_heure || "07:00");
@@ -112,6 +113,8 @@
   </div>
   {#if erreurApparence}<p class="error" role="alert">{erreurApparence}</p>{/if}
 </section>
+
+<MiseAJour />
 
 <div class="card">
   <h2>Compte</h2>

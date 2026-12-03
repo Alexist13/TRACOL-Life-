@@ -1,4 +1,4 @@
-// Le script d'installation embarque docker-compose.yml et update.sh : ils doivent rester
+// Le script d'installation embarque docker-compose.yml, update.sh et updater.sh : ils doivent rester
 // identiques aux fichiers de deploy/ (sinon une modification serait oubliée dans l'un des deux).
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -19,4 +19,8 @@ test("install.sh contient le docker-compose.yml de deploy/", () => {
 
 test("install.sh contient le update.sh de deploy/", () => {
   assert.equal(bloc("FIN_UPDATE"), fs.readFileSync(path.join(deploy, "update.sh"), "utf8"));
+});
+
+test("install.sh contient le updater.sh de deploy/", () => {
+  assert.equal(bloc("FIN_UPDATER"), fs.readFileSync(path.join(deploy, "updater.sh"), "utf8"));
 });

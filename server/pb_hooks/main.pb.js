@@ -226,3 +226,37 @@ routerAdd(
   },
   $apis.requireAuth("users"),
 );
+
+// Mise à jour de l'appli : l'état est écrit par le conteneur tracol-life-updater (deploy/update.sh)
+// dans pb_data ; une demande est un simple fichier que ce conteneur surveille.
+// GET /api/tracol/maj → { version, demande, etat: { verifie, resultat } | null }
+routerAdd(
+  "GET",
+  "/api/tracol/maj",
+  (e) => {
+    const { versionInfo } = require(`${__hooks}/lib/version.js`);
+    const dossier = $app.dataDir();
+    let etat = null;
+    try {
+      etat = JSON.parse(toString($os.readFile(`${dossier}/.maj_etat.json`)));
+    } catch (_) {}
+    let demande = false;
+    try {
+      $os.stat(`${dossier}/.maj_demandee`);
+      demande = true;
+    } catch (_) {}
+    return e.json(200, { version: versionInfo($os.getenv("BUILD_ID")).version, demande, etat });
+  },
+  $apis.requireAuth("users"),
+);
+
+// POST /api/tracol/maj → demande une vérification immédiate
+routerAdd(
+  "POST",
+  "/api/tracol/maj",
+  (e) => {
+    $os.writeFile(`${$app.dataDir()}/.maj_demandee`, String(Date.now()), 0o644);
+    return e.json(200, { demande: true });
+  },
+  $apis.requireAuth("users"),
+);

@@ -37,14 +37,17 @@ les fichiers dans `/volume1/docker/tracol-life/`, démarre l'appli, crée le com
 et ton compte, configure l'adresse HTTPS Tailscale et l'affiche à la fin. En cas de problème, il
 dit quoi faire ; on peut le relancer sans risque (données conservées).
 
-### Mise à jour automatique (dans DSM, une seule fois)
+### Mise à jour automatique
 
-DSM → *Panneau de configuration → Planificateur de tâches → Créer → Tâche planifiée → Script
-défini par l'utilisateur* :
-- Utilisateur : `root`, fréquence : toutes les heures
-- Script : `sh /volume1/docker/tracol-life/update.sh`
+Rien à configurer : le conteneur `tracol-life-updater`, installé par le script, vérifie toutes
+les heures si GitHub a publié une nouvelle version et redémarre l'appli si c'est le cas.
+Pour ne pas attendre : onglet *Plus → Mise à jour → « Mettre à jour maintenant »*.
 
-La version installée est affichée en bas de l'onglet *Plus* (`build N (commit)`).
+La version installée et la dernière vérification sont affichées dans cette même carte.
+À la main, si besoin : `sudo sh /volume1/docker/tracol-life/update.sh`.
+
+> Installé avant cette version ? Relance une fois la commande d'installation ci-dessus (données
+> conservées) ; l'ancienne tâche du Planificateur de tâches DSM peut ensuite être supprimée.
 
 ### Sauvegardes
 
@@ -83,5 +86,5 @@ server/pb_hooks/        routes /api/tracol/* et tâches planifiées
 server/pb_hooks/lib/    calculs purs, sans PocketBase (testés par npm test)
 server/tests/           tests Node
 web/                    interface SvelteKit (appli d'une seule page, servie par PocketBase)
-deploy/                 docker-compose et script de mise à jour pour le NAS
+deploy/                 docker-compose, installation et mise à jour automatique pour le NAS
 ```

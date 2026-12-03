@@ -10,3 +10,16 @@ services:
       TZ: Europe/Paris
     volumes:
       - /volume1/docker/tracol-life/pb_data:/pb/pb_data
+
+  # Mise à jour automatique : vérifie toutes les heures (et à la demande depuis Plus → Mise à jour)
+  # qu'une nouvelle image a été publiée, et redémarre l'appli si c'est le cas.
+  updater:
+    image: docker:27.5.1-cli
+    container_name: tracol-life-updater
+    restart: unless-stopped
+    entrypoint: ["sh", "/volume1/docker/tracol-life/updater.sh"]
+    environment:
+      TZ: Europe/Paris
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /volume1/docker/tracol-life:/volume1/docker/tracol-life

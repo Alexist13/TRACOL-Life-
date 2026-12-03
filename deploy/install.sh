@@ -85,26 +85,72 @@ services:
       TZ: Europe/Paris
     volumes:
       - /volume1/docker/tracol-life/pb_data:/pb/pb_data
+
+  # Mise à jour automatique : vérifie toutes les heures (et à la demande depuis Plus → Mise à jour)
+  # qu'une nouvelle image a été publiée, et redémarre l'appli si c'est le cas.
+  updater:
+    image: docker:27.5.1-cli
+    container_name: tracol-life-updater
+    restart: unless-stopped
+    entrypoint: ["sh", "/volume1/docker/tracol-life/updater.sh"]
+    environment:
+      TZ: Europe/Paris
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /volume1/docker/tracol-life:/volume1/docker/tracol-life
 FIN_COMPOSE
 ok "docker-compose.yml"
 
 cat > "$DOSSIER/update.sh" << 'FIN_UPDATE'
 #!/bin/sh
-# Mise à jour automatique : à lancer toutes les heures par le Planificateur de tâches DSM (en root).
-# Ne redémarre le conteneur que si une nouvelle image a été publiée par GitHub Actions.
-cd /volume1/docker/tracol-life || exit 1
-AVANT=$(docker image inspect --format '{{.Id}}' ghcr.io/alexist13/tracol-life:latest 2>/dev/null)
-docker compose pull -q tracol-life || exit 1
-APRES=$(docker image inspect --format '{{.Id}}' ghcr.io/alexist13/tracol-life:latest 2>/dev/null)
+# Met TRACOL Life à jour si une nouvelle image a été publiée par GitHub Actions.
+# Lancé toutes les heures par le conteneur tracol-life-updater ; peut aussi être lancé à la main :
+#   sudo sh /volume1/docker/tracol-life/update.sh
+DOSSIER=/volume1/docker/tracol-life
+IMAGE=ghcr.io/alexist13/tracol-life:latest
+ETAT="$DOSSIER/pb_data/.maj_etat.json"
+cd "$DOSSIER" || exit 1
+if docker compose version > /dev/null 2>&1; then C="docker compose"; else C="docker-compose"; fi
+# Même nom de projet que le conteneur en place (évite de créer un doublon).
+P=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' tracol-life 2> /dev/null)
+C="$C -p ${P:-tracol-life}"
+etat() { printf '{"verifie":%s,"resultat":"%s"}\n' "$(date +%s)" "$1" > "$ETAT.tmp" && mv "$ETAT.tmp" "$ETAT"; }
+
+AVANT=$(docker image inspect --format '{{.Id}}' "$IMAGE" 2> /dev/null)
+if ! $C pull -q tracol-life; then
+  etat "erreur"
+  exit 1
+fi
+APRES=$(docker image inspect --format '{{.Id}}' "$IMAGE" 2> /dev/null)
 if [ "$AVANT" != "$APRES" ]; then
-  docker compose up -d
+  etat "installation"
+  $C up -d --no-deps tracol-life || { etat "erreur"; exit 1; }
   docker image prune -f > /dev/null
+  etat "mise_a_jour"
   echo "$(date '+%F %T') mise à jour : $APRES"
+else
+  etat "a_jour"
 fi
 FIN_UPDATE
-chmod +x "$DOSSIER/update.sh"
-[ "$COMPOSE" = "docker-compose" ] && sed -i 's/docker compose /docker-compose /' "$DOSSIER/update.sh"
-ok "update.sh"
+cat > "$DOSSIER/updater.sh" << 'FIN_UPDATER'
+#!/bin/sh
+# Boucle du conteneur tracol-life-updater : lance update.sh toutes les heures, ou tout de suite
+# quand l'appli le demande (bouton « Mettre à jour maintenant », qui crée le fichier DEMANDE).
+DOSSIER=/volume1/docker/tracol-life
+DEMANDE="$DOSSIER/pb_data/.maj_demandee"
+DERNIER=0
+while true; do
+  MAINTENANT=$(date +%s)
+  if [ -f "$DEMANDE" ] || [ $((MAINTENANT - DERNIER)) -ge 3600 ]; then
+    rm -f "$DEMANDE"
+    sh "$DOSSIER/update.sh"
+    DERNIER=$MAINTENANT
+  fi
+  sleep 15
+done
+FIN_UPDATER
+chmod +x "$DOSSIER/update.sh" "$DOSSIER/updater.sh"
+ok "update.sh et updater.sh (mise à jour automatique)"
 
 # ---------------------------------------------------------------- 3. démarrage
 etape "Téléchargement de l'image et démarrage"
@@ -256,8 +302,8 @@ else
   info "Pour l'instant, à la maison : http://<adresse-du-NAS>:$PORT"
   info "(l'installation sur l'écran d'accueil demande l'adresse HTTPS : voir l'étape 5)"
 fi
-printf '\n  %sDernière étape, dans DSM (une seule fois) : la mise à jour automatique%s\n' "$G" "$N"
-info "Panneau de configuration → Planificateur de tâches → Créer → Tâche planifiée →"
-info "Script défini par l'utilisateur. Utilisateur : root. Planification : tous les jours,"
-info "toutes les heures. Script : sh $DOSSIER/update.sh"
+printf '\n  %sMise à jour automatique%s\n' "$G" "$N"
+info "Le conteneur tracol-life-updater vérifie toutes les heures s'il y a une nouvelle version."
+info "Pour forcer : dans l'appli, Plus → Mise à jour → « Mettre à jour maintenant »."
+info "Si tu avais créé la tâche « update.sh » dans le Planificateur de tâches DSM, tu peux la supprimer."
 printf '\n'
