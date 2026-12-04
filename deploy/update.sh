@@ -25,6 +25,14 @@ fi
 APRES=$(docker image inspect --format '{{.Id}}' "$IMAGE" 2> /dev/null)
 if [ "$AVANT" != "$APRES" ]; then
   etat "installation"
+  # docker-compose.yml suit aussi l'image (nouveaux réglages), s'il est valide ; sinon on garde l'ancien.
+  if docker run --rm --entrypoint cat "$IMAGE" /installer/docker-compose.yml > docker-compose.yml.nouveau 2> /dev/null \
+    && [ -s docker-compose.yml.nouveau ] && $C -f docker-compose.yml.nouveau config -q > /dev/null 2>&1; then
+    cmp -s docker-compose.yml.nouveau docker-compose.yml || cp docker-compose.yml docker-compose.yml.bak
+    mv docker-compose.yml.nouveau docker-compose.yml
+  else
+    rm -f docker-compose.yml.nouveau
+  fi
   if ! SORTIE=$($C up -d --no-deps tracol-life 2>&1); then
     echo "$SORTIE"
     etat "erreur" "$SORTIE"

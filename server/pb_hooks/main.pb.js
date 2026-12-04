@@ -457,3 +457,74 @@ cronAdd("bilan_du_matin", "*/5 * * * *", () => {
     }
   }
 });
+
+// ------------------------------------------------------------------ Photo de l'assiette (IA locale)
+// L'IA du PC (Ollama) propose des portions ; l'utilisateur valide ; le code calcule kcal et score.
+
+// GET /api/tracol/ia → { configure, disponible, modele }
+routerAdd(
+  "GET",
+  "/api/tracol/ia",
+  (e) => {
+    const O = require(`${__hooks}/lib/ollama.js`);
+    return e.json(200, { configure: O.configure(), disponible: O.disponible(), modele: O.modele() });
+  },
+  $apis.requireAuth("users"),
+);
+
+// POST /api/tracol/photo/analyser { image: JPEG en base64 } → { proposition } ou { indisponible, message }
+routerAdd(
+  "POST",
+  "/api/tracol/photo/analyser",
+  (e) => {
+    const O = require(`${__hooks}/lib/ollama.js`);
+    const image = String((e.requestInfo().body || {}).image || "").replace(/^data:[^,]*,/, "");
+    if (!image || image.length > 12 * 1024 * 1024) throw new BadRequestError("Photo manquante ou trop lourde.");
+    if (!O.disponible()) {
+      return e.json(200, { indisponible: true, message: "Le PC est éteint : enregistre le repas, la photo sera analysée dès qu'il sera allumé et tu recevras une notification." });
+    }
+    try {
+      return e.json(200, { proposition: O.analyser(image) });
+    } catch (err) {
+      return e.json(200, { indisponible: true, message: "Analyse impossible : " + (err.message || err) + ". Enregistre le repas, on réessaiera plus tard." });
+    }
+  },
+  $apis.requireAuth("users"),
+);
+
+// Toutes les 10 minutes : analyse les photos en attente (PC éteint au moment du repas) dès que le PC
+// répond, puis prévient par ntfy. 3 essais au plus par photo ; photos de moins de 3 jours.
+cronAdd("photos_repas", "*/10 * * * *", () => {
+  const O = require(`${__hooks}/lib/ollama.js`);
+  const V = require(`${__hooks}/lib/vision.js`);
+  const N = require(`${__hooks}/lib/ntfy.js`);
+  if (!O.configure()) return;
+  const depuis = new Date(Date.now() - 3 * 86400000).toISOString().replace("T", " ");
+  const liste = $app.findRecordsByFilter("meals", "analyse_etat = 'attente' && photo != '' && created >= {:depuis}", "created", 5, 0, { depuis });
+  if (!liste.length || !O.disponible()) return;
+  const NOMS = { petit_dej: "petit-déj", dejeuner: "déjeuner", diner: "dîner", collation: "collation" };
+  for (const rec of liste) {
+    let a = {};
+    try {
+      a = JSON.parse(toString(rec.get("analyse")) || "{}") || {};
+    } catch (_) {}
+    try {
+      const p = O.analyser(O.photoDuRepas(rec));
+      rec.set("analyse", { ...p, essais: (a.essais || 0) + 1 });
+      rec.set("analyse_etat", "proposee");
+      $app.save(rec);
+      try {
+        const user = $app.findRecordById("users", rec.getString("owner"));
+        N.envoyer(user, { titre: `Portions proposées (${NOMS[rec.getString("type")] || "repas"})`, message: V.texteProposition(p), tags: "camera", lien: "/alimentation/repas?id=" + rec.id });
+      } catch (err) {
+        console.log("photos : notification impossible : " + (err.message || err));
+      }
+    } catch (err) {
+      const essais = (a.essais || 0) + 1;
+      console.log("photos : analyse impossible : " + (err.message || err));
+      rec.set("analyse", { ...a, essais, erreur: String(err.message || err).slice(0, 300) });
+      if (essais >= 3) rec.set("analyse_etat", "echec");
+      $app.save(rec);
+    }
+  }
+});

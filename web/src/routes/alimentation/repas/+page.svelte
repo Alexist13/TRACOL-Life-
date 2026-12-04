@@ -4,7 +4,7 @@
   import { goto } from "$app/navigation";
   import { errMsg } from "#lib/pb.js";
   import { aujourdhui, libelleJour, typeSelonHeure } from "#lib/jour.js";
-  import { PORTIONS, TYPES_REPAS, LIEUX, repasApi, platsApi, fmt } from "#lib/alimentation.js";
+  import { PORTIONS, TYPES_REPAS, LIEUX, repasApi, platsApi, photoApi, reduirePhoto, fmt } from "#lib/alimentation.js";
   import Compteur from "#lib/Compteur.svelte";
 
   const id = page.url.searchParams.get("id");
@@ -30,6 +30,45 @@
   let enCours = $state(false);
   let pret = $state(!id);
 
+  // Photo de l'assiette : l'IA du PC propose, tu valides.
+  /** @type {File | null} */
+  let photo = $state(null);
+  let apercu = $state("");
+  /** @type {any} */
+  let analyse = $state(null);
+  /** @type {"" | "attente" | "proposee" | "validee" | "echec"} */
+  let analyseEtat = $state("");
+  let analyseEnCours = $state(false);
+  let iaMessage = $state("");
+  const CONFIANCE = { faible: "à vérifier de près", moyenne: "plutôt fiable", bonne: "fiable" };
+
+  /** @param {Event} ev */
+  async function choisirPhoto(ev) {
+    const f = /** @type {HTMLInputElement} */ (ev.currentTarget).files?.[0];
+    if (!f) return;
+    erreur = iaMessage = "";
+    analyseEnCours = true;
+    try {
+      const r = await reduirePhoto(f);
+      photo = r.fichier;
+      apercu = r.apercu;
+      const rep = await photoApi.analyser(r.base64);
+      if (rep.proposition) {
+        analyse = rep.proposition;
+        analyseEtat = "proposee";
+        for (const p of PORTIONS) portions[p.cle] = rep.proposition.portions[p.cle] || 0;
+      } else {
+        analyse = null;
+        analyseEtat = "attente";
+        iaMessage = rep.message;
+      }
+    } catch (e) {
+      erreur = errMsg(e);
+    } finally {
+      analyseEnCours = false;
+    }
+  }
+
   onMount(async () => {
     try {
       plats = await platsApi.tous();
@@ -44,6 +83,15 @@
         note = r.note || "";
         ajouts = (r.expand?.plats || []).map((plat) => ({ plat, mult: 1, nouveau: false }));
         ressenti = faim > 0 || energie > 0;
+        apercu = photoApi.url(r);
+        analyseEtat = r.analyse_etat || "";
+        analyse = r.analyse || null;
+        // Portions proposées après coup (le PC était éteint) : on les pré-remplit, à valider.
+        if (analyseEtat === "proposee" && analyse?.portions && PORTIONS.every((p) => !portions[p.cle])) {
+          for (const p of PORTIONS) portions[p.cle] = analyse.portions[p.cle] || 0;
+        }
+        if (analyseEtat === "attente") iaMessage = "Photo en attente d'analyse : elle sera faite dès que le PC sera allumé.";
+        if (analyseEtat === "echec") iaMessage = "L'IA n'a pas pu analyser cette photo : note les portions toi-même.";
       }
     } catch (e) {
       erreur = errMsg(e);
@@ -75,8 +123,14 @@
     const data = {
       jour, type, lieu, ...portions, faim, energie, note: note.trim(),
       plats: [...new Set(ajouts.map((a) => a.plat.id))],
-      source: ajouts.length ? "plat" : "manuel",
+      source: apercu ? "photo" : ajouts.length ? "plat" : "manuel",
     };
+    if (photo) data.photo = photo;
+    if (analyseEtat) {
+      // Enregistrer des portions proposées = les valider (même corrigées).
+      data.analyse_etat = analyseEtat === "proposee" || (analyseEtat === "attente" && !vide) ? "validee" : analyseEtat;
+      if (analyse) data.analyse = analyse;
+    }
     try {
       if (id) await repasApi.modifier(id, data);
       else await repasApi.creer(data);
@@ -113,6 +167,21 @@
 
 {#if pret}
 <form onsubmit={enregistrer}>
+  <section class="card photo">
+    {#if apercu}<img src={apercu} alt="Photo du repas" />{/if}
+    <label class="btn secondary prendre" class:charge={analyseEnCours}>
+      {analyseEnCours ? "Analyse de l'assiette… (jusqu'à 1 min)" : apercu ? "📷 Changer la photo" : "📷 Prendre l'assiette en photo"}
+      <input type="file" accept="image/*" onchange={choisirPhoto} disabled={analyseEnCours} hidden />
+    </label>
+    {#if analyseEtat === "proposee" && analyse}
+      <p class="ia">🤖 {analyse.plats ? `${analyse.plats} — ` : ""}portions proposées ({CONFIANCE[analyse.confiance] || "à vérifier"}). Vérifie et corrige ci-dessous, puis enregistre.</p>
+    {:else if analyseEtat === "validee" && analyse}
+      <p class="muted petit">🤖 Proposé par l'IA du PC{analyse.plats ? ` : ${analyse.plats}` : ""}, validé par toi.</p>
+    {/if}
+    {#if iaMessage}<p class="muted petit">{iaMessage}</p>{/if}
+    {#if !apercu}<p class="muted petit">Analysée par l'IA de ton PC : la photo ne quitte pas la maison.</p>{/if}
+  </section>
+
   <div class="choix" role="radiogroup" aria-label="Type de repas">
     {#each TYPES_REPAS as t (t.cle)}
       <button type="button" role="radio" aria-checked={type === t.cle} class:actif={type === t.cle} onclick={() => (type = t.cle)}>{t.nom}</button>
@@ -198,7 +267,7 @@
   {/if}
 
   {#if erreur}<p class="error" role="alert">{erreur}</p>{/if}
-  <button class="block enregistrer" type="submit" disabled={enCours || vide}>{enCours ? "Enregistrement…" : "Enregistrer"}</button>
+  <button class="block enregistrer" type="submit" disabled={enCours || analyseEnCours || (vide && analyseEtat !== "attente")}>{enCours ? "Enregistrement…" : "Enregistrer"}</button>
   {#if id}<button class="danger block" type="button" onclick={supprimer}>Supprimer ce repas</button>{/if}
 </form>
 {/if}
@@ -233,5 +302,9 @@
   .petit { font-size: 0.8rem; }
   .exemples { font-style: italic; }
   .etiquette { font-weight: 600; margin: 12px 0 6px; }
+  .photo img { width: 100%; max-height: 260px; object-fit: cover; border-radius: 10px; margin-bottom: 8px; }
+  .prendre { width: 100%; }
+  .prendre.charge { opacity: 0.7; }
+  .ia { background: var(--primary-soft); color: var(--primary-strong); border-radius: 10px; padding: 8px 10px; margin: 8px 0 0; font-weight: 600; }
   .enregistrer { margin: 16px 0 10px; min-height: 52px; font-size: 1.05rem; }
 </style>

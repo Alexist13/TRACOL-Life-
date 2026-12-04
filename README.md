@@ -74,6 +74,19 @@ Sur l'iPhone, une seule fois : appli **ntfy** (App Store) → Réglages → Util
 serveur et le compte ; puis pour chaque appli « + » → son sujet (ex. `tracol`) → « Utiliser un
 autre serveur » → l'adresse ci-dessus. Test : TRACOL Life → *Plus → Notifications*.
 
+### Photo de l'assiette (IA locale)
+
+Dans *Alimentation → Nouveau repas*, « 📷 Prendre l'assiette en photo » : l'IA du PC (Ollama,
+modèle de vision `qwen2.5vl:7b`) propose les portions, tu corriges et tu valides ; le code calcule
+ensuite kcal et score. La photo va du NAS au PC et nulle part ailleurs. Si le PC est éteint, le
+repas est enregistré avec sa photo, analysé dès que le PC répond (vérification toutes les
+10 minutes, photos de moins de 3 jours) et une notification invite à valider.
+
+Sur le PC, une seule fois : `ollama pull qwen2.5vl:7b`. Adresse et modèle réglables dans
+`/volume1/docker/tracol-life/.env` (`OLLAMA_URL`, par défaut `http://192.168.1.62:11434` ;
+`aucun` pour désactiver ; `OLLAMA_MODELE_VISION`). Le modèle est libéré de la carte graphique
+2 minutes après l'analyse, pour laisser la place à gpt-oss:20b.
+
 ### Sauvegardes
 
 - `pb_data` est dans le partage `docker`, déjà couvert par les instantanés Btrfs.

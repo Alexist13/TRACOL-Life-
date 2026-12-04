@@ -1,6 +1,14 @@
 // Envoi de notifications par le serveur ntfy du NAS (utilise $http et $os : pas testé par npm test).
 const SUJET_DEFAUT = "tracol";
 
+// En-têtes HTTP avec accents : encodés en RFC 2047 (que ntfy décode), sinon ils arrivent abîmés.
+function entete(texte) {
+  const s = String(texte);
+  if (/^[\x20-\x7e]*$/.test(s)) return s;
+  const { base64 } = require(`${__hooks}/lib/vision.js`);
+  return "=?UTF-8?B?" + base64(toBytes(s)) + "?=";
+}
+
 function configure() {
   return !!($os.getenv("NTFY_URL") && $os.getenv("NTFY_TOKEN"));
 }
@@ -18,7 +26,7 @@ function sujet(user) {
  */
 function envoyer(user, n) {
   if (!configure()) throw new BadRequestError("Le serveur ntfy n'est pas encore installé : relance la commande d'installation sur le NAS.");
-  const headers = { Authorization: "Bearer " + $os.getenv("NTFY_TOKEN"), Title: n.titre };
+  const headers = { Authorization: "Bearer " + $os.getenv("NTFY_TOKEN"), Title: entete(n.titre) };
   if (n.tags) headers.Tags = n.tags;
   if (n.priorite) headers.Priority = String(n.priorite);
   const base = $os.getenv("TRACOL_URL");

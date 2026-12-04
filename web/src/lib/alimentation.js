@@ -100,3 +100,34 @@ export function variation(v) {
   if (Math.abs(v) < 0.05) return "stable";
   return `${v > 0 ? "+" : "−"}${fmt(Math.abs(v))} kg`;
 }
+
+// ------------------------------------------------------------------ Photo de l'assiette
+/**
+ * Réduit une photo (1280 px au plus, JPEG) : plus légère à envoyer et à garder sur le NAS.
+ * @param {File} fichier
+ * @returns {Promise<{ fichier: File, base64: string, apercu: string }>}
+ */
+export async function reduirePhoto(fichier) {
+  const url = URL.createObjectURL(fichier);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const echelle = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * echelle);
+    c.height = Math.round(img.naturalHeight * echelle);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    const apercu = c.toDataURL("image/jpeg", 0.82);
+    const blob = await (await fetch(apercu)).blob();
+    return { fichier: new File([blob], "repas.jpg", { type: "image/jpeg" }), base64: apercu.split(",")[1], apercu };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export const photoApi = {
+  /** L'IA locale (Ollama sur le PC) propose des portions. → { proposition } ou { indisponible, message } */
+  analyser: (base64) => pb.send("/api/tracol/photo/analyser", { method: "POST", body: { image: base64 } }),
+  url: (r) => (r.photo ? pb.files.getURL(r, r.photo) : ""),
+};

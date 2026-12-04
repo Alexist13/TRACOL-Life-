@@ -85,6 +85,9 @@ services:
     environment:
       TZ: Europe/Paris
       # Valeurs écrites par install.sh dans le fichier .env (lisible par root seulement, hors Git)
+      # IA locale (photo de l'assiette) : Ollama sur le PC de la maison, modèle de vision
+      OLLAMA_URL: ${OLLAMA_URL:-http://192.168.1.62:11434}
+      OLLAMA_MODELE_VISION: ${OLLAMA_MODELE_VISION:-qwen2.5vl:7b}
       NTFY_URL: http://ntfy # serveur ntfy partagé du NAS (/volume1/docker/ntfy), réseau ntfy-partage
       NTFY_TOKEN: ${NTFY_TOKEN:-}
       TRACOL_URL: ${TRACOL_URL:-}
@@ -144,6 +147,14 @@ fi
 APRES=$(docker image inspect --format '{{.Id}}' "$IMAGE" 2> /dev/null)
 if [ "$AVANT" != "$APRES" ]; then
   etat "installation"
+  # docker-compose.yml suit aussi l'image (nouveaux réglages), s'il est valide ; sinon on garde l'ancien.
+  if docker run --rm --entrypoint cat "$IMAGE" /installer/docker-compose.yml > docker-compose.yml.nouveau 2> /dev/null \
+    && [ -s docker-compose.yml.nouveau ] && $C -f docker-compose.yml.nouveau config -q > /dev/null 2>&1; then
+    cmp -s docker-compose.yml.nouveau docker-compose.yml || cp docker-compose.yml docker-compose.yml.bak
+    mv docker-compose.yml.nouveau docker-compose.yml
+  else
+    rm -f docker-compose.yml.nouveau
+  fi
   if ! SORTIE=$($C up -d --no-deps tracol-life 2>&1); then
     echo "$SORTIE"
     etat "erreur" "$SORTIE"

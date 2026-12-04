@@ -9,6 +9,9 @@ services:
     environment:
       TZ: Europe/Paris
       # Valeurs écrites par install.sh dans le fichier .env (lisible par root seulement, hors Git)
+      # IA locale (photo de l'assiette) : Ollama sur le PC de la maison, modèle de vision
+      OLLAMA_URL: ${OLLAMA_URL:-http://192.168.1.62:11434}
+      OLLAMA_MODELE_VISION: ${OLLAMA_MODELE_VISION:-qwen2.5vl:7b}
       NTFY_URL: http://ntfy # serveur ntfy partagé du NAS (/volume1/docker/ntfy), réseau ntfy-partage
       NTFY_TOKEN: ${NTFY_TOKEN:-}
       TRACOL_URL: ${TRACOL_URL:-}

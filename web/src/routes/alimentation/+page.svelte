@@ -113,6 +113,8 @@
       <div>
         <strong>{nomType(r.type)}</strong>
         {#if r.lieu !== "maison"}<span class="badge">{nomLieu(r.lieu)}</span>{/if}
+        {#if r.photo}<span aria-label="avec photo"> 📷</span>{/if}
+        {#if r.analyse_etat === "proposee"}<span class="badge alerte">à valider</span>{:else if r.analyse_etat === "attente"}<span class="badge">analyse en attente</span>{/if}
         {#if r.expand?.plats?.length}<p class="muted">{r.expand.plats.map((d) => d.nom).join(", ")}</p>{/if}
       </div>
       <span class="portions">{resume(r)}</span>
@@ -180,6 +182,7 @@
   .repas { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: inherit; text-decoration: none; margin-bottom: 10px; }
   .repas p { margin: 2px 0 0; }
   .portions { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .badge.alerte { background: var(--danger); color: #fff; }
   .badge { font-size: 0.75rem; background: var(--primary-soft); color: var(--primary-strong); border-radius: 8px; padding: 2px 6px; margin-left: 6px; }
 
   .boissons { margin-top: 20px; }

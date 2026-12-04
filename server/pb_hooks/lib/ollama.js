@@ -1,0 +1,61 @@
+// IA locale : Ollama sur le PC de la maison (utilise $http et $os : pas testé par npm test).
+// Rien ne sort de la maison : la photo va du NAS au PC, la réponse revient au NAS.
+const V = require(`${__hooks}/lib/vision.js`);
+
+// PC de la maison par défaut ; réglable par OLLAMA_URL (fichier .env du NAS ; « aucun » = désactivé).
+const url = () => {
+  const u = String($os.getenv("OLLAMA_URL") || "http://192.168.1.62:11434").replace(/\/$/, "");
+  return u === "aucun" ? "" : u;
+};
+const modele = () => $os.getenv("OLLAMA_MODELE_VISION") || "qwen2.5vl:7b";
+
+function configure() {
+  return !!url();
+}
+
+/** Le PC répond-il ? (3 secondes au plus : s'il est éteint, on n'attend pas) */
+function disponible() {
+  if (!configure()) return false;
+  try {
+    return $http.send({ url: url() + "/api/version", method: "GET", timeout: 3 }).statusCode === 200;
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * Analyse une photo (JPEG en base64). Lève une erreur lisible en cas d'échec.
+ * @returns {{ plats: string, confiance: string, portions: Record<string, number>, modele: string }}
+ */
+function analyser(imageBase64) {
+  let rep;
+  try {
+    // Jusqu'à 3 minutes : le premier appel charge le modèle dans la carte graphique.
+    rep = $http.send({ url: url() + "/api/chat", method: "POST", body: JSON.stringify(V.requete(modele(), imageBase64)), headers: { "Content-Type": "application/json" }, timeout: 180 });
+  } catch (err) {
+    throw new Error("le PC ne répond pas (" + err + ")");
+  }
+  if (rep.statusCode === 404) throw new Error(`le modèle ${modele()} n'est pas installé sur le PC (ollama pull ${modele()})`);
+  if (rep.statusCode !== 200) throw new Error("Ollama a répondu " + rep.statusCode + (rep.json && rep.json.error ? " : " + rep.json.error : ""));
+  const contenu = rep.json && rep.json.message ? rep.json.message.content : "";
+  return { ...V.lireReponse(contenu), modele: modele() };
+}
+
+/** Photo d'un repas enregistré, en base64. */
+function photoDuRepas(rec) {
+  const nom = rec.getString("photo");
+  if (!nom) throw new Error("pas de photo");
+  const fs = $app.newFilesystem();
+  try {
+    const r = fs.getReader(rec.baseFilesPath() + "/" + nom);
+    try {
+      return V.base64(toBytes(r, 15 * 1024 * 1024));
+    } finally {
+      r.close();
+    }
+  } finally {
+    fs.close();
+  }
+}
+
+module.exports = { configure, disponible, analyser, photoDuRepas, modele };
