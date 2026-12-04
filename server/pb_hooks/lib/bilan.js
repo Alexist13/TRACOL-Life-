@@ -151,6 +151,7 @@ function bilanDuMatin(d) {
     sectionListe("taches", "Tâches du jour", "aujourdhui", d.taches, "Aucune tâche prévue aujourd'hui.", (t) => (t.retard ? `⚠️ ${t.titre} (en retard)` : t.titre)),
     sectionMaison(d.maison),
     sectionListe("priorites", "Priorités de la semaine", "court", d.priorites, "", (x) => x),
+    sectionForme(d.forme),
     sectionHier(d.hier),
     sectionPoids(d.poids, jour),
     sectionConseil(d.conseil),
@@ -171,6 +172,7 @@ function bilanDuMatin(d) {
   if (parCle.maison && parCle.maison.court) ajouter(parCle.maison.court);
   const prio = parCle.priorites && parCle.priorites.etat === "ok" ? parCle.priorites.lignes.find((l) => !l.startsWith("✓")) : null;
   if (prio) ajouter(`🎯 ${prio}`);
+  ajouter(parCle.forme && parCle.forme.court);
   ajouter(parCle.hier && parCle.hier.court);
   ajouter(parCle.poids && parCle.poids.court);
   ajouter(parCle.objectif && parCle.objectif.court);
@@ -184,6 +186,14 @@ function bilanDuMatin(d) {
     sections,
     notification: { titre: "Bilan du jour", texte: lignesNotif.join("\n") },
   };
+}
+
+/** Sommeil et pas (Withings / Apple Santé). Omise s'il n'y a rien. */
+function sectionForme(forme) {
+  if (forme === undefined) return null;
+  if (forme === null) return { cle: "forme", horizon: "aujourdhui", titre: "Sommeil et activité", etat: "indisponible", lignes: [] };
+  if (!forme.lignes || !forme.lignes.length) return null;
+  return { cle: "forme", horizon: "aujourdhui", titre: "Sommeil et activité", etat: "ok", lignes: forme.lignes, court: forme.court };
 }
 
 /** L'heure d'envoi (« HH:MM », 07:00 par défaut) est-elle atteinte ? */

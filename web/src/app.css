@@ -135,6 +135,21 @@ input[type="checkbox"], input[type="radio"] {
   accent-color: var(--primary);
   vertical-align: middle;
 }
+/* Libellé avec case à cocher ou bouton radio : sur une ligne, texte à côté */
+label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) {
+  display: flex; align-items: center; gap: 10px;
+}
+/* Safari iPhone : les champs date/heure ignorent la largeur et débordent de la carte */
+input[type="date"], input[type="time"], input[type="datetime-local"], input[type="month"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  text-align: left;
+}
+input::-webkit-date-and-time-value { text-align: left; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
 
 button, .btn {

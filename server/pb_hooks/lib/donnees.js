@@ -73,6 +73,16 @@ function maintenant() {
   return { jour: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, heure: d.getHours(), minute: d.getMinutes() };
 }
 
+/** Sommeil de la nuit et pas d'hier (health_measures, remplie par Withings). */
+function formeDe(owner, auj) {
+  const F = require(`${__hooks}/lib/forme.js`);
+  const de = P.versJour(P.numJour(auj) - 8);
+  const recs = $app.findRecordsByFilter("health_measures", "owner = {:owner} && jour >= {:de} && jour <= {:auj}", "jour", 500, 0, { owner, de, auj });
+  const lignes = recs.map((r) => ({ jour: r.getString("jour"), cle: r.getString("cle"), valeur: r.getFloat("valeur") }));
+  const r = F.lignesBilan(F.resume(lignes, auj));
+  return r.lignes.length ? r : undefined;
+}
+
 /** Calcule le bilan du matin d'un utilisateur et l'enregistre (un par jour, recalculé si besoin). */
 function bilanDuMatin(user, auj, heure) {
   const B = require(`${__hooks}/lib/bilan.js`);
@@ -94,6 +104,7 @@ function bilanDuMatin(user, auj, heure) {
     prenom: user.getString("prenom"),
     hier,
     poids: avec(() => poids(user.id, auj)),
+    forme: avec(() => formeDe(user.id, auj)),
     conseil: c ? c.conseil : null,
     semaine: c ? c.semaine : null,
     meteo: avec(() => require(`${__hooks}/lib/sources.js`).meteo(auj, user)),

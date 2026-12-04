@@ -11,6 +11,8 @@
   let objectif = $state(null);
   let poids = $state(null);
   let priorites = $state([]);
+  let nuit = $state(null); // { valeur (s), jour }
+  let pas = $state(null);
 
   const auj = aujourdhui();
   const lundi = () => { const j = new Date().getDay(); return decaler(auj, -((j + 6) % 7)); };
@@ -19,9 +21,16 @@
     repasApi.bilan(decaler(auj, -1)).then((b) => (score = b.score)).catch(() => {});
     objectifsApi.tous().then((l) => (objectif = l.find((g) => g.etat === "en_cours" && g.pct != null) || null)).catch(() => {});
     poidsApi.resume(auj, 30).then((p) => (poids = p)).catch(() => {});
+    pb.send("/api/tracol/sante/dernieres", {}).then((d) => {
+      const recent = (m) => (m && m.jour >= decaler(auj, -1) ? m : null);
+      nuit = recent(d.sommeil_duree);
+      pas = d.pas && d.pas.jour === decaler(auj, -1) ? d.pas : null;
+    }).catch(() => {});
     pb.collection("reviews").getFirstListItem(pb.filter("semaine = {:s}", { s: lundi() })).then((r) => (priorites = r.priorites || [])).catch(() => {});
   });
 
+  const duree = (s) => { const m = Math.round(s / 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`; };
+  const milliers = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
   const C = 2 * Math.PI * 26;
   const arc = (pct) => `${(Math.max(0, Math.min(100, pct || 0)) / 100) * C} ${C}`;
 </script>
@@ -50,6 +59,21 @@
   </a>
 </div>
 
+{#if nuit || pas}
+  <div class="grille deux">
+    <a class="case ligne-case" href="/sante">
+      <span aria-hidden="true">😴</span>
+      <strong class="chiffre">{nuit ? duree(nuit.valeur) : "–"}</strong>
+      <span>{nuit && nuit.jour !== auj ? "nuit d'avant" : "cette nuit"}</span>
+    </a>
+    <a class="case ligne-case" href="/sante">
+      <span aria-hidden="true">👟</span>
+      <strong class="chiffre">{pas ? milliers(pas.valeur) : "–"}</strong>
+      <span>pas hier</span>
+    </a>
+  </div>
+{/if}
+
 {#if priorites.length}
   <a class="card priorite" href="/objectifs/revue">
     <i aria-hidden="true"></i>
@@ -64,6 +88,9 @@
   .grille { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
   .case { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--text); text-decoration: none; min-width: 0; }
   .case span { font-size: 0.75rem; color: var(--muted); text-align: center; }
+  .deux { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: -4px; }
+  .ligne-case { flex-direction: row; gap: 8px; padding: 10px 8px; }
+  .ligne-case strong { font-size: 1.1rem; font-weight: 600; }
   .tronque { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gros { font-size: 1.5rem; font-weight: 600; }
   .case .evo { color: var(--warn); font-size: 0.75rem; }
