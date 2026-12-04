@@ -210,6 +210,8 @@
   </section>
 {/if}
 
+<p class="liens"><a href="/taches/import">Importer mes tâches ClickUp</a></p>
+
 <style>
   .saisie { display: flex; flex-direction: column; gap: 10px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

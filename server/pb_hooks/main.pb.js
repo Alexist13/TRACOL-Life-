@@ -761,3 +761,62 @@ cronAdd("revue_rappel", "*/5 * * * *", () => {
     }
   }
 });
+
+// POST /api/tracol/import/clickup { fichier } → aperçu ; { fichier, choix: [id ClickUp] } → importe ces tâches.
+routerAdd(
+  "POST",
+  "/api/tracol/import/clickup",
+  (e) => {
+    const I = require(`${__hooks}/lib/import_clickup.js`);
+    const b = e.requestInfo().body || {};
+    const lu = I.lire(b.fichier);
+    if (lu.erreur) throw new BadRequestError(lu.erreur);
+    const owner = e.auth.id;
+    const projets = () => $app.findRecordsByFilter("projects", "owner = {:o}", "", 0, 0, { o: owner });
+    const deja = () => $app.findRecordsByFilter("tasks", "owner = {:o} && source = 'clickup'", "", 0, 0, { o: owner }).map((r) => r.getString("source_id"));
+    if (!Array.isArray(b.choix)) {
+      return e.json(200, I.apercu(lu.taches, projets().map((p) => ({ nom: p.getString("nom") })), deja()));
+    }
+    const choix = new Set(b.choix.map(String));
+    let crees = 0, projetsCrees = 0;
+    $app.runInTransaction((tx) => {
+      const parNom = {};
+      for (const p of tx.findRecordsByFilter("projects", "owner = {:o}", "", 0, 0, { o: owner })) parNom[p.getString("nom").toLowerCase()] = p.id;
+      const dejaLa = new Set(tx.findRecordsByFilter("tasks", "owner = {:o} && source = 'clickup'", "", 0, 0, { o: owner }).map((r) => r.getString("source_id")));
+      const colP = tx.findCollectionByNameOrId("projects"), colT = tx.findCollectionByNameOrId("tasks");
+      const couleurs = ["#3f9e2f", "#2f7dd1", "#d1732f", "#a43fd1", "#d13f6a", "#2fa3a3", "#8a8a2f", "#666666"];
+      for (const t of lu.taches) {
+        if (!choix.has(t.id) || dejaLa.has(t.id)) continue;
+        let projet = "";
+        if (t.projet) {
+          const k = t.projet.toLowerCase();
+          if (!parNom[k]) {
+            const p = new Record(colP);
+            p.set("owner", owner);
+            p.set("nom", t.projet);
+            p.set("couleur", couleurs[(Object.keys(parNom).length) % couleurs.length]);
+            p.set("source_id", ("clickup:" + k).slice(0, 100));
+            tx.save(p);
+            parNom[k] = p.id;
+            projetsCrees++;
+          }
+          projet = parNom[k];
+        }
+        const r = new Record(colT);
+        r.set("owner", owner);
+        r.set("titre", t.titre);
+        r.set("note", t.note);
+        r.set("projet", projet);
+        r.set("echeance", t.echeance);
+        r.set("priorite", t.priorite);
+        r.set("etat", "a_faire");
+        r.set("source", "clickup");
+        r.set("source_id", t.id);
+        tx.save(r);
+        crees++;
+      }
+    });
+    return e.json(200, { crees, projetsCrees });
+  },
+  $apis.requireAuth("users"),
+);
