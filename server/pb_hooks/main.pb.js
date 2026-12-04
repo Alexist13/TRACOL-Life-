@@ -461,33 +461,42 @@ cronAdd("bilan_du_matin", "*/5 * * * *", () => {
 // ------------------------------------------------------------------ Photo de l'assiette (IA locale)
 // L'IA du PC (Ollama) propose des portions ; l'utilisateur valide ; le code calcule kcal et score.
 
-// GET /api/tracol/ia → { configure, disponible, modele }
-routerAdd(
-  "GET",
-  "/api/tracol/ia",
-  (e) => {
-    const O = require(`${__hooks}/lib/ollama.js`);
-    return e.json(200, { configure: O.configure(), disponible: O.disponible(), modele: O.modele() });
-  },
-  $apis.requireAuth("users"),
-);
+// GET /api/tracol/ia → { pc: { configure, disponible, modele }, claude: { configure, modele }, preference }
+routerAdd("GET", "/api/tracol/ia", (e) => e.json(200, require(`${__hooks}/lib/photos.js`).etat(e.auth)), $apis.requireAuth("users"));
 
-// POST /api/tracol/photo/analyser { image: JPEG en base64 } → { proposition } ou { indisponible, message }
+// POST /api/tracol/photo/analyser { image: JPEG en base64, moteur?: auto|pc|claude }
+//   → { proposition } ou { attente, choix?, message }
 routerAdd(
   "POST",
   "/api/tracol/photo/analyser",
   (e) => {
-    const O = require(`${__hooks}/lib/ollama.js`);
-    const image = String((e.requestInfo().body || {}).image || "").replace(/^data:[^,]*,/, "");
+    const b = e.requestInfo().body || {};
+    const image = String(b.image || "").replace(/^data:[^,]*,/, "");
     if (!image || image.length > 12 * 1024 * 1024) throw new BadRequestError("Photo manquante ou trop lourde.");
-    if (!O.disponible()) {
-      return e.json(200, { indisponible: true, message: "Le PC est éteint : enregistre le repas, la photo sera analysée dès qu'il sera allumé et tu recevras une notification." });
+    const moteur = ["pc", "claude"].includes(b.moteur) ? b.moteur : "auto";
+    return e.json(200, require(`${__hooks}/lib/photos.js`).analyser(e.auth, image, moteur));
+  },
+  $apis.requireAuth("users"),
+);
+
+// POST /api/tracol/repas/{id}/analyser { moteur: claude|pc } → analyse maintenant la photo d'un repas
+// enregistré (par exemple en attente du PC) et enregistre la proposition (à valider).
+routerAdd(
+  "POST",
+  "/api/tracol/repas/{id}/analyser",
+  (e) => {
+    const O = require(`${__hooks}/lib/ollama.js`);
+    const rec = $app.findRecordById("meals", e.request.pathValue("id"));
+    if (rec.getString("owner") !== e.auth.id) throw new ForbiddenError("Ce repas n'est pas à toi.");
+    if (!rec.getString("photo")) throw new BadRequestError("Ce repas n'a pas de photo.");
+    const moteur = (e.requestInfo().body || {}).moteur === "pc" ? "pc" : "claude";
+    const r = require(`${__hooks}/lib/photos.js`).analyser(e.auth, O.photoDuRepas(rec), moteur);
+    if (r.proposition) {
+      rec.set("analyse", r.proposition);
+      rec.set("analyse_etat", "proposee");
+      $app.save(rec);
     }
-    try {
-      return e.json(200, { proposition: O.analyser(image) });
-    } catch (err) {
-      return e.json(200, { indisponible: true, message: "Analyse impossible : " + (err.message || err) + ". Enregistre le repas, on réessaiera plus tard." });
-    }
+    return e.json(200, r);
   },
   $apis.requireAuth("users"),
 );
@@ -509,7 +518,7 @@ cronAdd("photos_repas", "*/10 * * * *", () => {
       a = JSON.parse(toString(rec.get("analyse")) || "{}") || {};
     } catch (_) {}
     try {
-      const p = O.analyser(O.photoDuRepas(rec));
+      const p = { ...O.analyser(O.photoDuRepas(rec)), moteur: "pc" };
       rec.set("analyse", { ...p, essais: (a.essais || 0) + 1 });
       rec.set("analyse_etat", "proposee");
       $app.save(rec);

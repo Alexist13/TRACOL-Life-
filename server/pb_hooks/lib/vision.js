@@ -28,6 +28,42 @@ const SCHEMA = {
   required: ["plats", "proteines", "legumes", "feculents", "gras", "plaisir", "confiance"],
 };
 
+/** Même schéma pour Claude (sorties structurées : additionalProperties obligatoire). */
+const SCHEMA_CLAUDE = { ...SCHEMA, additionalProperties: false };
+
+/**
+ * Corps de la requête Messages API de Claude (en ligne : utilisé seulement si l'utilisateur le choisit).
+ * Effort bas : tâche simple. Repli automatique sur un autre modèle si celui-ci refuse.
+ */
+function requeteClaude(modele, imageBase64) {
+  return {
+    model: modele,
+    max_tokens: 2000,
+    system: CONSIGNE,
+    output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA_CLAUDE } },
+    fallbacks: "default",
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "image", source: { type: "base64", media_type: "image/jpeg", data: imageBase64 } },
+          { type: "text", text: "Estime les portions de ce repas." },
+        ],
+      },
+    ],
+  };
+}
+
+/** Texte JSON de la réponse de Claude ; erreur lisible si refus ou réponse coupée. */
+function texteClaude(rep) {
+  if (!rep || !Array.isArray(rep.content)) throw new Error("réponse de Claude illisible");
+  if (rep.stop_reason === "refusal") throw new Error("Claude a refusé d'analyser cette photo");
+  if (rep.stop_reason === "max_tokens") throw new Error("réponse de Claude incomplète");
+  const bloc = rep.content.find((b) => b && b.type === "text");
+  if (!bloc) throw new Error("réponse de Claude vide");
+  return bloc.text;
+}
+
 /** Corps de la requête /api/chat d'Ollama. */
 function requete(modele, imageBase64) {
   return {
@@ -90,4 +126,4 @@ function texteProposition(p) {
   return `${p.plats ? p.plats + " : " : ""}${morceaux.join(", ")}. Touche pour vérifier et valider.`;
 }
 
-module.exports = { TYPES, CONSIGNE, SCHEMA, requete, lireReponse, base64, texteProposition };
+module.exports = { TYPES, CONSIGNE, SCHEMA, requete, requeteClaude, texteClaude, lireReponse, base64, texteProposition };

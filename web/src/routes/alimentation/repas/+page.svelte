@@ -40,6 +40,10 @@
   let analyseEtat = $state("");
   let analyseEnCours = $state(false);
   let iaMessage = $state("");
+  let photoB64 = "";
+  let choixClaude = $state(false); // PC éteint : proposer Claude (en ligne) ?
+  /** @type {any} */
+  let ia = $state(null);
   const CONFIANCE = { faible: "à vérifier de près", moyenne: "plutôt fiable", bonne: "fiable" };
 
   /** @param {Event} ev */
@@ -52,16 +56,36 @@
       const r = await reduirePhoto(f);
       photo = r.fichier;
       apercu = r.apercu;
-      const rep = await photoApi.analyser(r.base64);
-      if (rep.proposition) {
-        analyse = rep.proposition;
-        analyseEtat = "proposee";
-        for (const p of PORTIONS) portions[p.cle] = rep.proposition.portions[p.cle] || 0;
-      } else {
-        analyse = null;
-        analyseEtat = "attente";
-        iaMessage = rep.message;
-      }
+      photoB64 = r.base64;
+      recevoir(await photoApi.analyser(r.base64));
+    } catch (e) {
+      erreur = errMsg(e);
+    } finally {
+      analyseEnCours = false;
+    }
+  }
+
+  /** @param {any} rep */
+  function recevoir(rep) {
+    choixClaude = false;
+    if (rep.proposition) {
+      analyse = rep.proposition;
+      analyseEtat = "proposee";
+      iaMessage = "";
+      for (const p of PORTIONS) portions[p.cle] = rep.proposition.portions[p.cle] || 0;
+    } else {
+      analyseEtat = "attente";
+      iaMessage = rep.message;
+      choixClaude = !!rep.choix;
+    }
+  }
+
+  /** PC éteint : analyser tout de suite avec Claude (la photo part chez Anthropic). */
+  async function avecClaude() {
+    erreur = "";
+    analyseEnCours = true;
+    try {
+      recevoir(id && !photoB64 ? await photoApi.analyserRepas(id, "claude") : await photoApi.analyser(photoB64, "claude"));
     } catch (e) {
       erreur = errMsg(e);
     } finally {
@@ -72,6 +96,7 @@
   onMount(async () => {
     try {
       plats = await platsApi.tous();
+      photoApi.etat().then((x) => (ia = x)).catch(() => {});
       if (id) {
         const r = await repasApi.lire(id);
         jour = r.jour;
@@ -90,7 +115,7 @@
         if (analyseEtat === "proposee" && analyse?.portions && PORTIONS.every((p) => !portions[p.cle])) {
           for (const p of PORTIONS) portions[p.cle] = analyse.portions[p.cle] || 0;
         }
-        if (analyseEtat === "attente") iaMessage = "Photo en attente d'analyse : elle sera faite dès que le PC sera allumé.";
+        if (analyseEtat === "attente") iaMessage = "Photo en attente d'analyse : elle sera faite dès que le PC (Ollama) sera allumé.";
         if (analyseEtat === "echec") iaMessage = "L'IA n'a pas pu analyser cette photo : note les portions toi-même.";
       }
     } catch (e) {
@@ -174,12 +199,16 @@
       <input type="file" accept="image/*" onchange={choisirPhoto} disabled={analyseEnCours} hidden />
     </label>
     {#if analyseEtat === "proposee" && analyse}
-      <p class="ia">🤖 {analyse.plats ? `${analyse.plats} — ` : ""}portions proposées ({CONFIANCE[analyse.confiance] || "à vérifier"}). Vérifie et corrige ci-dessous, puis enregistre.</p>
+      <p class="ia">{analyse.moteur === "claude" ? "☁️ Claude" : "🖥️ PC"} · {analyse.plats ? `${analyse.plats} — ` : ""}portions proposées ({CONFIANCE[analyse.confiance] || "à vérifier"}). Vérifie et corrige ci-dessous, puis enregistre.</p>
     {:else if analyseEtat === "validee" && analyse}
-      <p class="muted petit">🤖 Proposé par l'IA du PC{analyse.plats ? ` : ${analyse.plats}` : ""}, validé par toi.</p>
+      <p class="muted petit">{analyse.moteur === "claude" ? "☁️ Proposé par Claude" : "🖥️ Proposé par l'IA du PC"}{analyse.plats ? ` : ${analyse.plats}` : ""}, validé par toi.</p>
     {/if}
     {#if iaMessage}<p class="muted petit">{iaMessage}</p>{/if}
-    {#if !apercu}<p class="muted petit">Analysée par l'IA de ton PC : la photo ne quitte pas la maison.</p>{/if}
+    {#if analyseEtat === "attente" && (choixClaude || (id && ia?.claude?.configure))}
+      <button type="button" class="block secondary claude" onclick={avecClaude} disabled={analyseEnCours}>☁️ Analyser maintenant avec Claude (en ligne)</button>
+      <p class="muted petit">La photo sera envoyée à Anthropic. Sinon, enregistre : elle attendra le PC.</p>
+    {/if}
+    {#if !apercu}<p class="muted petit">{ia?.preference === "claude" && ia?.claude?.configure ? "Analysée par Claude (en ligne)." : "Analysée par l'IA de ton PC si Ollama est allumé : la photo ne quitte pas la maison."}</p>{/if}
   </section>
 
   <div class="choix" role="radiogroup" aria-label="Type de repas">
@@ -304,6 +333,7 @@
   .etiquette { font-weight: 600; margin: 12px 0 6px; }
   .photo img { width: 100%; max-height: 260px; object-fit: cover; border-radius: 10px; margin-bottom: 8px; }
   .prendre { width: 100%; }
+  .claude { margin-top: 8px; }
   .prendre.charge { opacity: 0.7; }
   .ia { background: var(--primary-soft); color: var(--primary-strong); border-radius: 10px; padding: 8px 10px; margin: 8px 0 0; font-weight: 600; }
   .enregistrer { margin: 16px 0 10px; min-height: 52px; font-size: 1.05rem; }

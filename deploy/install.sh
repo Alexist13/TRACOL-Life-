@@ -88,6 +88,9 @@ services:
       # IA locale (photo de l'assiette) : Ollama sur le PC de la maison, modèle de vision
       OLLAMA_URL: ${OLLAMA_URL:-http://192.168.1.62:11434}
       OLLAMA_MODELE_VISION: ${OLLAMA_MODELE_VISION:-qwen2.5vl:7b}
+      # Claude (en ligne), seulement si tu le choisis pour une photo : clé dans .env (jamais dans Git)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      CLAUDE_MODELE: ${CLAUDE_MODELE:-claude-opus-5-5}
       NTFY_URL: http://ntfy # serveur ntfy partagé du NAS (/volume1/docker/ntfy), réseau ntfy-partage
       NTFY_TOKEN: ${NTFY_TOKEN:-}
       TRACOL_URL: ${TRACOL_URL:-}

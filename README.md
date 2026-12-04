@@ -87,6 +87,17 @@ Sur le PC, une seule fois : `ollama pull qwen2.5vl:7b`. Adresse et modèle régl
 `aucun` pour désactiver ; `OLLAMA_MODELE_VISION`). Le modèle est libéré de la carte graphique
 2 minutes après l'analyse, pour laisser la place à gpt-oss:20b.
 
+Le PC n'étant pas allumé en permanence, *Plus → Analyse des photos* règle quoi faire :
+« PC, sinon me demander » (défaut : si le PC ne répond pas, tu choisis d'attendre ou d'analyser
+tout de suite avec **Claude**, en ligne : la photo est alors envoyée à Anthropic), « Toujours le
+PC » ou « Toujours Claude ». La clé Claude ne passe jamais dans Git ni dans l'appli :
+
+```sh
+sudo sh -c 'docker run --rm --entrypoint cat ghcr.io/alexist13/tracol-life:latest /installer/cle-claude.sh | sh'
+```
+
+(la clé est tapée sans s'afficher et rangée dans `.env` ; Entrée vide la retire.)
+
 ### Sauvegardes
 
 - `pb_data` est dans le partage `docker`, déjà couvert par les instantanés Btrfs.

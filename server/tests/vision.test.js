@@ -42,3 +42,22 @@ test("texte de notification", () => {
     "Phở gà : 1 paume, 2 poings, 1,5 main. Touche pour vérifier et valider.",
   );
 });
+
+test("requête Claude : image en base64, JSON imposé, effort bas, repli automatique", () => {
+  const q = V.requeteClaude("claude-opus-5-5", "AAAA");
+  assert.equal(q.model, "claude-opus-5-5");
+  assert.equal(q.messages[0].content[0].source.data, "AAAA");
+  assert.equal(q.messages[0].content[0].source.media_type, "image/jpeg");
+  assert.equal(q.output_config.format.type, "json_schema");
+  assert.equal(q.output_config.format.schema.additionalProperties, false);
+  assert.equal(q.output_config.effort, "low");
+  assert.equal(q.fallbacks, "default");
+  assert.equal(q.temperature, undefined); // refusé par la version 2026-10-21 de l'API
+});
+
+test("réponse Claude : texte JSON, refus et réponse coupée", () => {
+  const ok = { stop_reason: "end_turn", content: [{ type: "fallback" }, { type: "text", text: '{"plats":"phở"}' }] };
+  assert.equal(V.texteClaude(ok), '{"plats":"phở"}');
+  assert.throws(() => V.texteClaude({ stop_reason: "refusal", content: [] }), /refusé/);
+  assert.throws(() => V.texteClaude({ stop_reason: "max_tokens", content: [] }), /incomplète/);
+});

@@ -6,6 +6,7 @@
   import WithingsReglages from "#lib/WithingsReglages.svelte";
   import MiseAJour from "#lib/MiseAJour.svelte";
   import Notifications from "#lib/Notifications.svelte";
+  import PhotosReglage from "#lib/PhotosReglage.svelte";
 
   let prenom = $state(session.user?.prenom || "");
   let bilanHeure = $state(session.user?.bilan_heure || "07:00");
@@ -81,6 +82,7 @@
 </form>
 
 <Notifications />
+<PhotosReglage />
 
 <WithingsReglages />
 
