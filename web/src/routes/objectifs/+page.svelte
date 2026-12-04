@@ -69,7 +69,7 @@
 
 <style>
   .titre { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .onglets { display: flex; gap: 4px; overflow-x: auto; margin: 12px 0; }
+  .onglets { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
   .onglets button { flex: 0 0 auto; background: transparent; color: inherit; border: 1px solid var(--line); border-radius: 18px; min-height: 36px; padding: 4px 12px; }
   .onglets button.actif { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
   .finis { display: flex; gap: 6px; align-items: center; font-size: 0.9rem; margin: 8px 0 16px; }

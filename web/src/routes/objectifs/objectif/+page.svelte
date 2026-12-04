@@ -112,13 +112,13 @@
     <fieldset>
       <legend>Horizon</legend>
       {#each HORIZONS as h}
-        <label class="choix"><input type="radio" bind:group={g.horizon} value={h.cle} /> {h.nom} <span class="muted">({h.aide})</span></label>
+        <label class="choix"><input type="radio" bind:group={g.horizon} value={h.cle} /> <span>{h.nom}<small class="muted">{h.aide}</small></span></label>
       {/each}
     </fieldset>
     <fieldset>
       <legend>Comment on mesure</legend>
       {#each TYPES as t}
-        <label class="choix"><input type="radio" bind:group={g.type} value={t.cle} /> {t.nom} <span class="muted">({t.aide})</span></label>
+        <label class="choix"><input type="radio" bind:group={g.type} value={t.cle} /> <span>{t.nom}<small class="muted">{t.aide}</small></span></label>
       {/each}
     </fieldset>
     {#if g.type === "chiffre"}
@@ -176,8 +176,9 @@
   form.card { display: flex; flex-direction: column; gap: 12px; }
   label { display: flex; flex-direction: column; gap: 4px; }
   fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; }
-  .choix { flex-direction: row; align-items: center; gap: 8px; }
-  .choix .muted { font-size: 0.8rem; }
+  .choix { display: flex; flex-direction: row; align-items: center; gap: 12px; padding: 6px 0; }
+  .choix > span { display: flex; flex-direction: column; min-width: 0; }
+  .choix small { font-size: 0.8rem; font-weight: normal; }
   .nombres { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
   .ligne { display: flex; gap: 8px; margin-top: 8px; }
   .ligne input { flex: 1; }

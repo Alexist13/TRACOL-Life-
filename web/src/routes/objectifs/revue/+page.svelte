@@ -195,7 +195,7 @@
 {/if}
 
 <style>
-  .etapes { display: flex; gap: 4px; list-style: none; padding: 0; margin: 12px 0; overflow-x: auto; }
+  .etapes { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 12px 0; }
   .etapes button { flex: 0 0 auto; white-space: nowrap; background: transparent; color: inherit; border: 1px solid var(--line); border-radius: 18px; min-height: 34px; padding: 4px 10px; font-size: 0.85rem; }
   .etapes button.passee { border-color: var(--primary); }
   .etapes button.actif { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }

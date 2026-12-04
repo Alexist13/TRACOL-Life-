@@ -124,6 +124,17 @@ input, select, textarea {
   border: 1px solid var(--line);
   border-radius: 12px;
 }
+/* Cases à cocher et boutons radio : taille fixe (la règle ci-dessus est pour les champs texte) */
+input[type="checkbox"], input[type="radio"] {
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  flex: 0 0 auto;
+  accent-color: var(--primary);
+  vertical-align: middle;
+}
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
 
 button, .btn {

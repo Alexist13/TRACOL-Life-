@@ -221,7 +221,7 @@
   .ligne { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .ligne select, .ligne input:not([type="checkbox"]) { flex: 1; min-width: 140px; }
   .haute { display: flex; align-items: center; gap: 6px; font-size: 0.9rem; }
-  .onglets { display: flex; gap: 4px; overflow-x: auto; margin: 12px 0; }
+  .onglets { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
   .onglets button { flex: 0 0 auto; background: transparent; color: inherit; border: 1px solid var(--line); border-radius: 18px; min-height: 36px; padding: 4px 12px; }
   .onglets button.actif { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
   .avec-action { display: flex; align-items: center; gap: 8px; }
