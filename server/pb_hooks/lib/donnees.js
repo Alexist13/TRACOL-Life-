@@ -49,4 +49,84 @@ function objectif(user, auj) {
   return { prog, ajustement: O.ajustement(prog, cibles), cibles, perso };
 }
 
-module.exports = { json, alimentation, bilan, poids, objectif };
+/** Conseil du jour, avec les bilans des 7 jours précédents (réutilisés par le bilan du matin). */
+function conseil(user, auj, heure) {
+  const C = require(`${__hooks}/lib/conseil.js`);
+  const n = P.numJour(auj);
+  const o = objectif(user, auj);
+  const parJour = alimentation(user.id, P.versJour(n - 7), auj);
+  const semaine = [];
+  let faims = [];
+  for (let i = 7; i >= 1; i--) {
+    const j = P.versJour(n - i);
+    semaine.push(bilan(parJour, j, o.perso));
+    faims = faims.concat((parJour[j] || { faims: [] }).faims);
+  }
+  const c = C.conseilDuJour({ bilan: bilan(parJour, auj, o.perso), heure, semaine, faims, objectif: o.prog, ajustement: o.ajustement, numeroJour: n });
+  return { conseil: c, objectif: o, semaine };
+}
+
+/** Date et heure locales du serveur (fuseau du conteneur, Europe/Paris). */
+function maintenant() {
+  const d = new Date();
+  const p = (x) => String(x).padStart(2, "0");
+  return { jour: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`, heure: d.getHours(), minute: d.getMinutes() };
+}
+
+/** Calcule le bilan du matin d'un utilisateur et l'enregistre (un par jour, recalculé si besoin). */
+function bilanDuMatin(user, auj, heure) {
+  const B = require(`${__hooks}/lib/bilan.js`);
+  const avec = (f) => {
+    try {
+      return f();
+    } catch (err) {
+      console.log("bilan : source indisponible : " + (err.message || err));
+      return null; // section marquée « indisponible », le bilan part quand même
+    }
+  };
+  const c = avec(() => conseil(user, auj, heure));
+  const hier = avec(() => {
+    const h = P.versJour(P.numJour(auj) - 1);
+    return bilan(alimentation(user.id, h, h), h, c ? c.objectif.perso : json(user, "cibles_portions"));
+  });
+  const contenu = B.bilanDuMatin({
+    jour: auj,
+    prenom: user.getString("prenom"),
+    hier,
+    poids: avec(() => poids(user.id, auj)),
+    conseil: c ? c.conseil : null,
+    semaine: c ? c.semaine : null,
+    objectif: c ? c.objectif.prog : undefined,
+    ajustement: c ? c.objectif.ajustement : undefined,
+  });
+  let rec;
+  try {
+    rec = $app.findFirstRecordByFilter("briefings", "owner = {:owner} && jour = {:jour}", { owner: user.id, jour: auj });
+  } catch (_) {
+    rec = new Record($app.findCollectionByNameOrId("briefings"));
+    rec.set("owner", user.id);
+    rec.set("jour", auj);
+  }
+  rec.set("contenu", contenu);
+  $app.save(rec);
+  return rec;
+}
+
+/** Routes GET (lit, calcule si absent) et POST (recalcule) /api/tracol/bilan. */
+function routeBilan(e, recalculer) {
+  const b = recalculer ? e.requestInfo().body || {} : {};
+  const q = e.request.url.query();
+  const auj = String((recalculer ? b.aujourdhui : q.get("aujourdhui")) || "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("aujourdhui attendu au format AAAA-MM-JJ.");
+  const h = recalculer ? b.heure : q.get("heure");
+  const heure = h === undefined || h === null || h === "" ? maintenant().heure : Math.max(0, Math.min(23, parseInt(String(h), 10) || 0));
+  let rec = null;
+  if (!recalculer) {
+    try {
+      rec = $app.findFirstRecordByFilter("briefings", "owner = {:owner} && jour = {:jour}", { owner: e.auth.id, jour: auj });
+    } catch (_) {}
+  }
+  if (!rec) rec = bilanDuMatin(e.auth, auj, heure);
+  return e.json(200, { ...JSON.parse(toString(rec.get("contenu"))), calcule: rec.getString("updated"), envoye: rec.getString("envoye_le") });
+}
+module.exports = { json, alimentation, bilan, poids, objectif, conseil, maintenant, bilanDuMatin, routeBilan };

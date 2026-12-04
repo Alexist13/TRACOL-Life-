@@ -359,23 +359,12 @@ routerAdd(
   "/api/tracol/conseil",
   (e) => {
     const D = require(`${__hooks}/lib/donnees.js`);
-    const P = require(`${__hooks}/lib/poids.js`);
-    const { conseilDuJour } = require(`${__hooks}/lib/conseil.js`);
     const q = e.request.url.query();
     const auj = String(q.get("aujourdhui") || "");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("Paramètre aujourdhui attendu au format AAAA-MM-JJ.");
     const heure = Math.max(0, Math.min(23, parseInt(q.get("heure") || "12", 10) || 0));
-    const n = P.numJour(auj);
-    const o = D.objectif(e.auth, auj);
-    const parJour = D.alimentation(e.auth.id, P.versJour(n - 7), auj);
-    const semaine = [];
-    let faims = [];
-    for (let i = 7; i >= 1; i--) {
-      const j = P.versJour(n - i);
-      semaine.push(D.bilan(parJour, j, o.perso));
-      faims = faims.concat((parJour[j] || { faims: [] }).faims);
-    }
-    const c = conseilDuJour({ bilan: D.bilan(parJour, auj, o.perso), heure, semaine, faims, objectif: o.prog, ajustement: o.ajustement, numeroJour: n });
+    const r = D.conseil(e.auth, auj, heure);
+    const c = r.conseil, o = r.objectif;
     return e.json(200, { ...c, objectif: o.prog, ajustement: o.ajustement });
   },
   $apis.requireAuth("users"),
@@ -407,3 +396,64 @@ routerAdd(
   },
   $apis.requireAuth("users"),
 );
+
+// ------------------------------------------------------------------ Bilan du matin
+// Calculé sur le NAS (lib/bilan.js), enregistré dans « briefings », envoyé par ntfy à l'heure choisie.
+
+// GET /api/tracol/bilan?aujourdhui=AAAA-MM-JJ → bilan du jour (calculé s'il n'existe pas encore)
+// POST /api/tracol/bilan { aujourdhui, heure } → le recalcule
+routerAdd("GET", "/api/tracol/bilan", (e) => require(`${__hooks}/lib/donnees.js`).routeBilan(e, false), $apis.requireAuth("users"));
+routerAdd("POST", "/api/tracol/bilan", (e) => require(`${__hooks}/lib/donnees.js`).routeBilan(e, true), $apis.requireAuth("users"));
+
+// POST /api/tracol/bilan/envoyer → recalcule et envoie le bilan maintenant (pour tester)
+routerAdd(
+  "POST",
+  "/api/tracol/bilan/envoyer",
+  (e) => {
+    const D = require(`${__hooks}/lib/donnees.js`);
+    const N = require(`${__hooks}/lib/ntfy.js`);
+    const t = D.maintenant();
+    const rec = D.bilanDuMatin(e.auth, t.jour, t.heure);
+    const n = JSON.parse(toString(rec.get("contenu"))).notification;
+    N.envoyer(e.auth, { titre: n.titre, message: n.texte, tags: "sunrise", lien: "/aujourdhui" });
+    return e.json(200, { envoye: true });
+  },
+  $apis.requireAuth("users"),
+);
+
+// Toutes les 5 minutes : envoie le bilan du jour à ceux dont l'heure est atteinte (07:00 par défaut).
+// Un seul envoi par jour (envoye_le) ; si le NAS redémarre après l'heure, l'envoi est rattrapé.
+// En cas d'échec, on note l'erreur et on réessaie au plus toutes les 30 minutes.
+cronAdd("bilan_du_matin", "*/5 * * * *", () => {
+  const D = require(`${__hooks}/lib/donnees.js`);
+  const B = require(`${__hooks}/lib/bilan.js`);
+  const N = require(`${__hooks}/lib/ntfy.js`);
+  if (!N.configure()) return;
+  const t = D.maintenant();
+  for (const user of $app.findAllRecords("users")) {
+    if (!B.heureAtteinte(user.getString("bilan_heure"), t.heure, t.minute)) continue;
+    let rec = null;
+    try {
+      rec = $app.findFirstRecordByFilter("briefings", "owner = {:owner} && jour = {:jour}", { owner: user.id, jour: t.jour });
+    } catch (_) {}
+    if (rec && rec.getString("envoye_le")) continue;
+    if (rec && rec.getString("erreur_envoi") && Date.now() - new Date(rec.getString("updated").replace(" ", "T")).getTime() < 30 * 60 * 1000) continue;
+    try {
+      rec = D.bilanDuMatin(user, t.jour, t.heure);
+      const n = JSON.parse(toString(rec.get("contenu"))).notification;
+      N.envoyer(user, { titre: n.titre, message: n.texte, tags: "sunrise", lien: "/aujourdhui" });
+      rec.set("envoye_le", new Date().toISOString());
+      rec.set("erreur_envoi", "");
+      $app.save(rec);
+    } catch (err) {
+      const msg = String(err.message || err).slice(0, 500);
+      console.log("bilan du matin : " + msg);
+      if (rec) {
+        rec.set("erreur_envoi", msg);
+        try {
+          $app.save(rec);
+        } catch (_) {}
+      }
+    }
+  }
+});

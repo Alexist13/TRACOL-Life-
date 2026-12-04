@@ -18,6 +18,19 @@
     }
   });
 
+  async function envoyerBilan() {
+    message = erreur = "";
+    enCours = true;
+    try {
+      await pb.send("/api/tracol/bilan/envoyer", { method: "POST" });
+      message = "Bilan du jour envoyé : il doit arriver sur l'iPhone en quelques secondes.";
+    } catch (e) {
+      erreur = errMsg(e);
+    } finally {
+      enCours = false;
+    }
+  }
+
   async function tester() {
     message = erreur = "";
     enCours = true;
@@ -45,7 +58,14 @@
     <label for="sujet">Sujet</label>
     <input id="sujet" bind:value={sujet} placeholder={etat.sujet} maxlength="64" autocapitalize="off" autocomplete="off" spellcheck="false" />
     <button type="button" class="block" onclick={tester} disabled={enCours}>{enCours ? "Envoi…" : "Envoyer une notification de test"}</button>
+    <button type="button" class="block secondary" onclick={envoyerBilan} disabled={enCours}>Recevoir le bilan du jour maintenant</button>
+    <p class="muted petit">Le bilan arrive chaque jour à l'heure réglée dans ton profil (7 h par défaut).</p>
   {/if}
   {#if message}<p class="ok" role="status">{message}</p>{/if}
   {#if erreur}<p class="error" role="alert">{erreur}</p>{/if}
 </section>
+
+<style>
+  .secondary { margin-top: 8px; }
+  .petit { font-size: 0.8rem; margin: 8px 0 0; }
+</style>

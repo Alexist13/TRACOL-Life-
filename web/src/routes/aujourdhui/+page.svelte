@@ -1,6 +1,6 @@
 <script>
   import { prenom } from "#lib/session.svelte.js";
-  import Bientot from "#lib/Bientot.svelte";
+  import BilanDuMatin from "#lib/BilanDuMatin.svelte";
   import ConseilDuJour from "#lib/ConseilDuJour.svelte";
 
   const maintenant = new Date();
@@ -16,10 +16,8 @@
   <h1>{salut}{prenom() ? ` ${prenom()}` : ""}</h1>
 </header>
 
+<BilanDuMatin />
 <ConseilDuJour />
-
-<Bientot titre="Bilan du matin" texte="Chaque jour à 7 h : alimentation d'hier, agenda et tâches du jour, objectifs, météo et maison." issue={23} />
-<Bientot titre="Alimentation d'hier" texte="Score d'équilibre, écarts et tendance du poids." issue={19} />
 
 <style>
   header { margin-bottom: 16px; }

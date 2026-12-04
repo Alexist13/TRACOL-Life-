@@ -1,0 +1,175 @@
+// Bilan du matin : calculé sur le NAS à partir des modules disponibles (aucune donnée envoyée
+// ailleurs). Fonction pure, testée par `npm test`. Chaque source est facultative :
+//   - valeur absente (undefined) : module pas encore fait → section omise ;
+//   - valeur null : module en panne → section marquée « indisponible » ;
+// le bilan part toujours, même sans aucune donnée.
+
+const fr = (x) => String(x).replace(".", ",");
+const signe = (x) => (x > 0 ? "+" : x < 0 ? "−" : "±") + fr(Math.abs(x));
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+
+/** « jeudi 4 décembre » */
+function dateLongue(jour) {
+  const [a, m, j] = jour.split("-").map(Number);
+  const d = new Date(Date.UTC(a, m - 1, j));
+  return `${JOURS[d.getUTCDay()]} ${j} ${MOIS[m - 1]}`;
+}
+
+function ecartJours(a, b) {
+  const n = (s) => {
+    const [y, m, d] = s.split("-").map(Number);
+    return Date.UTC(y, m - 1, d) / 86400000;
+  };
+  return Math.round(n(a) - n(b));
+}
+
+/** Section « Alimentation d'hier ». */
+function sectionHier(hier) {
+  if (hier === null) return { cle: "hier", horizon: "aujourdhui", titre: "Alimentation d'hier", etat: "indisponible", lignes: [] };
+  if (!hier || !hier.nbRepas) {
+    return { cle: "hier", horizon: "aujourdhui", titre: "Alimentation d'hier", etat: "vide", lignes: ["Aucun repas noté hier."], court: "Hier : aucun repas noté." };
+  }
+  const ecarts = (hier.ecarts || []).filter((e) => e.type !== "vide").map((e) => e.texte);
+  const lignes = [`Score d'équilibre : ${hier.score}/100 · environ ${hier.kcal} kcal (${hier.nbRepas} repas).`];
+  if (ecarts.length) lignes.push(`À surveiller : ${ecarts.join(" ; ")}.`);
+  else lignes.push("Toutes les cibles sont respectées. 👏");
+  return {
+    cle: "hier", horizon: "aujourdhui", titre: "Alimentation d'hier", etat: "ok", lignes,
+    court: `Hier : ${hier.score}/100${ecarts.length ? ` (${ecarts[0]})` : ""}.`,
+  };
+}
+
+/** Section « Poids ». */
+function sectionPoids(poids, jour) {
+  if (poids === null) return { cle: "poids", horizon: "aujourdhui", titre: "Poids", etat: "indisponible", lignes: [] };
+  if (!poids || !poids.dernier) {
+    return { cle: "poids", horizon: "aujourdhui", titre: "Poids", etat: "vide", lignes: ["Pas encore de pesée : note ton poids ce matin."] };
+  }
+  const lignes = [];
+  const t = poids.tendance ?? poids.dernier.poids;
+  let l = `Tendance : ${fr(Math.round(t * 10) / 10)} kg`;
+  if (poids.variation7 != null) l += ` (${signe(Math.round(poids.variation7 * 10) / 10)} kg en 7 jours)`;
+  lignes.push(l + ".");
+  const depuis = ecartJours(jour, poids.dernier.jour);
+  if (depuis >= 3) lignes.push(`Dernière pesée il y a ${depuis} jours : pèse-toi ce matin, à jeun.`);
+  return { cle: "poids", horizon: "aujourdhui", titre: "Poids", etat: "ok", lignes, court: `Poids : ${fr(Math.round(t * 10) / 10)} kg${poids.variation7 != null ? ` (${signe(Math.round(poids.variation7 * 10) / 10)} sur 7 j)` : ""}.` };
+}
+
+/** Section « Conseil du jour » (lib/conseil.js). */
+function sectionConseil(conseil) {
+  if (conseil === null) return { cle: "conseil", horizon: "aujourdhui", titre: "Conseil du jour", etat: "indisponible", lignes: [] };
+  if (!conseil) return null;
+  const lignes = [];
+  if (conseil.prochain && conseil.prochain.texte) lignes.push(conseil.prochain.texte);
+  for (const p of conseil.points || []) lignes.push(p.texte);
+  if (!lignes.length) return null;
+  return { cle: "conseil", horizon: "aujourdhui", titre: "Conseil du jour", etat: "ok", lignes, court: conseil.points && conseil.points[0] ? conseil.points[0].texte : lignes[0] };
+}
+
+/** Liste datée générique (agenda, tâches). */
+function sectionListe(cle, titre, horizon, liste, vide, fmt) {
+  if (liste === undefined) return null;
+  if (liste === null) return { cle, horizon, titre, etat: "indisponible", lignes: [] };
+  if (!liste.length) return { cle, horizon, titre, etat: "vide", lignes: [vide] };
+  const lignes = liste.slice(0, 6).map(fmt);
+  if (liste.length > 6) lignes.push(`… et ${liste.length - 6} de plus.`);
+  return { cle, horizon, titre, etat: "ok", lignes, nombre: liste.length };
+}
+
+/** Section « Semaine » : régularité et score moyen des 7 derniers jours. */
+function sectionSemaine(semaine) {
+  if (semaine === undefined) return null;
+  if (semaine === null) return { cle: "semaine", horizon: "court", titre: "Ta semaine", etat: "indisponible", lignes: [] };
+  const notes = semaine.filter((b) => b && b.nbRepas > 0);
+  if (!notes.length) return { cle: "semaine", horizon: "court", titre: "Ta semaine", etat: "vide", lignes: ["Aucun repas noté ces 7 derniers jours."] };
+  const scores = notes.map((b) => b.score).filter((s) => s != null);
+  const moyenne = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
+  const alcool = semaine.reduce((s, b) => s + ((b && b.alcool) || 0), 0);
+  const lignes = [`${notes.length} jour${notes.length > 1 ? "s" : ""} noté${notes.length > 1 ? "s" : ""} sur 7${moyenne != null ? `, score moyen ${moyenne}/100` : ""}.`];
+  if (alcool > 0) lignes.push(`Alcool : ${fr(alcool)} verre${alcool > 1 ? "s" : ""} sur 7 jours.`);
+  return { cle: "semaine", horizon: "court", titre: "Ta semaine", etat: "ok", lignes };
+}
+
+/** Section « Objectif de poids » (lib/objectif.js). */
+function sectionObjectif(objectif, ajustement) {
+  if (objectif === undefined) return null;
+  if (objectif === null) return null; // pas d'objectif fixé : rien à dire
+  const o = objectif;
+  const lignes = [];
+  let court;
+  if (o.statut === "sans_mesure") lignes.push(`Objectif ${fr(o.cible)} kg : note ton poids pour suivre ta progression.`);
+  else if (o.statut === "atteint") {
+    lignes.push(`Objectif ${fr(o.cible)} kg atteint. Bravo ! Pense à un objectif de maintien.`);
+    court = "Objectif de poids atteint 🎉";
+  } else {
+    lignes.push(`${fr(o.perdu)} kg perdus sur ${fr(o.total)} (${o.pct} %), reste ${fr(o.reste)} kg.`);
+    const rythme = { debut: "C'est le début : la balance a besoin de 2 semaines pour parler.", en_cours: "Tu es dans le rythme prévu.", avance: "Tu es en avance sur le rythme prévu.", retard: `Tu es ${fr(o.ecart)} kg au-dessus du rythme prévu.` }[o.statut];
+    if (rythme) lignes.push(rythme);
+    if (o.dateEstimee) lignes.push(`Arrivée estimée : ${dateLongue(o.dateEstimee)} ${o.dateEstimee.slice(0, 4)}.`);
+    court = `Objectif : ${o.pct} % (reste ${fr(o.reste)} kg).`;
+  }
+  if (ajustement && ajustement.texte) lignes.push(ajustement.texte);
+  return { cle: "objectif", horizon: "long", titre: "Objectif de poids", etat: "ok", lignes, court };
+}
+
+/** Section « Météo » : { texte } ou null. */
+function sectionMeteo(meteo) {
+  if (meteo === undefined) return null;
+  if (meteo === null) return { cle: "meteo", horizon: "aujourdhui", titre: "Météo", etat: "indisponible", lignes: [] };
+  return { cle: "meteo", horizon: "aujourdhui", titre: "Météo", etat: "ok", lignes: [meteo.texte], court: meteo.court || meteo.texte };
+}
+
+const heureDe = (iso) => (iso && iso.length > 10 ? iso.slice(11, 16).replace(":", " h ") : "");
+
+/**
+ * Bilan complet.
+ * @param {{ jour: string, prenom?: string, hier?: any, poids?: any, conseil?: any, semaine?: any[],
+ *   objectif?: any, ajustement?: any, agenda?: any[]|null, taches?: any[]|null, meteo?: any, prochainsJours?: any[]|null }} d
+ * @returns {{ jour: string, titre: string, sections: any[], notification: { titre: string, texte: string } }}
+ */
+function bilanDuMatin(d) {
+  const jour = d.jour;
+  const sections = [
+    sectionMeteo(d.meteo),
+    sectionListe("agenda", "Agenda du jour", "aujourdhui", d.agenda, "Rien de prévu aujourd'hui.", (e) => `${heureDe(e.debut) ? heureDe(e.debut) + " · " : ""}${e.titre}`),
+    sectionListe("taches", "Tâches du jour", "aujourdhui", d.taches, "Aucune tâche prévue aujourd'hui.", (t) => (t.retard ? `⚠️ ${t.titre} (en retard)` : t.titre)),
+    sectionHier(d.hier),
+    sectionPoids(d.poids, jour),
+    sectionConseil(d.conseil),
+    sectionSemaine(d.semaine),
+    sectionListe("prochainsJours", "7 prochains jours", "court", d.prochainsJours, "Rien de prévu cette semaine.", (e) => `${dateLongue(e.jour)} · ${e.titre}`),
+    sectionObjectif(d.objectif, d.ajustement),
+  ].filter(Boolean);
+
+  // Notification : 4 lignes au plus, les plus utiles d'abord.
+  const lignesNotif = [];
+  const parCle = Object.fromEntries(sections.map((s) => [s.cle, s]));
+  const ajouter = (t) => t && lignesNotif.length < 4 && lignesNotif.push(t);
+  if (parCle.meteo && parCle.meteo.etat === "ok") ajouter(parCle.meteo.court);
+  const agenda = parCle.agenda && parCle.agenda.etat === "ok" ? parCle.agenda.nombre : 0;
+  const taches = parCle.taches && parCle.taches.etat === "ok" ? parCle.taches.nombre : 0;
+  if (agenda || taches) ajouter([agenda && `${agenda} rendez-vous`, taches && `${taches} tâche${taches > 1 ? "s" : ""}`].filter(Boolean).join(" et ") + " aujourd'hui.");
+  ajouter(parCle.hier && parCle.hier.court);
+  ajouter(parCle.poids && parCle.poids.court);
+  ajouter(parCle.objectif && parCle.objectif.court);
+  ajouter(parCle.conseil && parCle.conseil.court);
+  if (!lignesNotif.length) ajouter("Note tes repas et ton poids : ton bilan se remplira tout seul.");
+
+  const prenom = (d.prenom || "").trim();
+  return {
+    jour,
+    titre: `Bonjour${prenom ? " " + prenom : ""}, nous sommes ${dateLongue(jour)}`,
+    sections,
+    notification: { titre: "Bilan du jour", texte: lignesNotif.join("\n") },
+  };
+}
+
+/** L'heure d'envoi (« HH:MM », 07:00 par défaut) est-elle atteinte ? */
+function heureAtteinte(reglage, heure, minute) {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(reglage || ""));
+  const [h, mi] = m ? [Number(m[1]), Number(m[2])] : [7, 0];
+  return heure * 60 + minute >= h * 60 + mi;
+}
+
+module.exports = { bilanDuMatin, heureAtteinte, dateLongue };
