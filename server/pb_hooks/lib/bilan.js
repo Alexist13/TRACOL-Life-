@@ -138,7 +138,7 @@ function bilanDuMatin(d) {
     sectionPoids(d.poids, jour),
     sectionConseil(d.conseil),
     sectionSemaine(d.semaine),
-    sectionListe("prochainsJours", "7 prochains jours", "court", d.prochainsJours, "Rien de prévu cette semaine.", (e) => `${dateLongue(e.jour)} · ${e.titre}`),
+    sectionListe("prochainsJours", "7 prochains jours", "court", d.prochainsJours, "Rien de prévu cette semaine.", (e) => `${dateLongue(e.jour)}${heureDe(e.debut) ? " " + heureDe(e.debut) : ""} · ${e.titre}`),
     sectionObjectif(d.objectif, d.ajustement),
   ].filter(Boolean);
 

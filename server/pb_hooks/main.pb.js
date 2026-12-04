@@ -537,3 +537,76 @@ cronAdd("photos_repas", "*/10 * * * *", () => {
     }
   }
 });
+
+// ------------------------------------------------------------------ Agenda (flux ICS privés)
+// Les adresses sont secrètes : gardées dans un champ caché, jamais renvoyées en clair.
+
+// GET /api/tracol/agenda/sources → [{ nom, adresse }] (adresse masquée)
+routerAdd(
+  "GET",
+  "/api/tracol/agenda/sources",
+  (e) => {
+    const S = require(`${__hooks}/lib/sources.js`);
+    const A = require(`${__hooks}/lib/agenda.js`);
+    const user = $app.findRecordById("users", e.auth.id);
+    return e.json(200, S.sourcesAgenda(user).map((s) => ({ nom: s.nom, adresse: A.masquer(s.url) })));
+  },
+  $apis.requireAuth("users"),
+);
+
+// POST /api/tracol/agenda/sources { nom, url } : ajoute (après vérification) ; { supprimer: index } : retire
+routerAdd(
+  "POST",
+  "/api/tracol/agenda/sources",
+  (e) => {
+    const S = require(`${__hooks}/lib/sources.js`);
+    const A = require(`${__hooks}/lib/agenda.js`);
+    const b = e.requestInfo().body || {};
+    const user = $app.findRecordById("users", e.auth.id);
+    const liste = S.sourcesAgenda(user);
+    if (b.supprimer !== undefined) {
+      liste.splice(Number(b.supprimer), 1);
+    } else {
+      const url = A.adresseValide(b.url);
+      if (!url) throw new BadRequestError("Adresse invalide : colle l'adresse secrète au format iCal (https://… ou webcal://…).");
+      if (liste.length >= 10) throw new BadRequestError("10 calendriers au plus.");
+      let n = 0;
+      try {
+        const auj = new Date().toISOString().slice(0, 10);
+        n = A.entre(S.lireIcs(url), auj, new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10)).length;
+      } catch (err) {
+        throw new BadRequestError("Calendrier illisible : " + (err.message || err) + ".");
+      }
+      liste.push({ nom: String(b.nom || "Agenda").trim().slice(0, 40) || "Agenda", url });
+      user.set("agenda_ics", liste);
+      $app.save(user);
+      return e.json(200, { ajoute: true, evenements30j: n });
+    }
+    user.set("agenda_ics", liste);
+    $app.save(user);
+    return e.json(200, { ok: true });
+  },
+  $apis.requireAuth("users"),
+);
+
+// GET /api/tracol/agenda?de=AAAA-MM-JJ&a=AAAA-MM-JJ → { evenements, erreurs } (au plus 62 jours)
+routerAdd(
+  "GET",
+  "/api/tracol/agenda",
+  (e) => {
+    const S = require(`${__hooks}/lib/sources.js`);
+    const q = e.request.url.query();
+    const de = String(q.get("de") || ""), a = String(q.get("a") || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(de) || !/^\d{4}-\d{2}-\d{2}$/.test(a) || a < de) throw new BadRequestError("de et a attendus au format AAAA-MM-JJ.");
+    if ((Date.parse(a) - Date.parse(de)) / 86400000 > 62) throw new BadRequestError("62 jours au plus.");
+    const user = $app.findRecordById("users", e.auth.id);
+    let r;
+    try {
+      r = S.agenda(user, de, a);
+    } catch (err) {
+      throw new BadRequestError("Agenda indisponible : " + (err.message || err));
+    }
+    return e.json(200, r || { evenements: [], erreurs: [], aucun: true });
+  },
+  $apis.requireAuth("users"),
+);

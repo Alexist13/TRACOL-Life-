@@ -96,6 +96,8 @@ function bilanDuMatin(user, auj, heure) {
     poids: avec(() => poids(user.id, auj)),
     conseil: c ? c.conseil : null,
     semaine: c ? c.semaine : null,
+    meteo: avec(() => require(`${__hooks}/lib/sources.js`).meteo(auj)),
+    ...agendaDuBilan(user, auj, avec),
     objectif: c ? c.objectif.prog : undefined,
     ajustement: c ? c.objectif.ajustement : undefined,
   });
@@ -110,6 +112,19 @@ function bilanDuMatin(user, auj, heure) {
   rec.set("contenu", contenu);
   $app.save(rec);
   return rec;
+}
+
+/** Agenda du jour et des 7 prochains jours (sections omises si aucun calendrier). */
+function agendaDuBilan(user, auj, avec) {
+  const S = require(`${__hooks}/lib/sources.js`);
+  if (!S.sourcesAgenda(user).length) return {};
+  const fin = P.versJour(P.numJour(auj) + 7);
+  const r = avec(() => S.agenda(user, auj, fin));
+  if (!r) return { agenda: null, prochainsJours: null };
+  return {
+    agenda: r.evenements.filter((e) => e.jour === auj),
+    prochainsJours: r.evenements.filter((e) => e.jour > auj),
+  };
 }
 
 /** Routes GET (lit, calcule si absent) et POST (recalcule) /api/tracol/bilan. */
