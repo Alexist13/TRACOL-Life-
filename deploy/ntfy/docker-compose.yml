@@ -1,0 +1,31 @@
+# Serveur de notifications ntfy du NAS, partagé par toutes les applis.
+# Installé dans /volume1/docker/ntfy/ par install.sh (voir le README de TRACOL Life).
+services:
+  ntfy:
+    image: binwiederhier/ntfy:v2.15.0
+    container_name: ntfy
+    restart: unless-stopped
+    command: serve
+    ports:
+      - "8096:80" # pour les applis hors Docker : http://<adresse-du-NAS>:8096
+    environment:
+      TZ: Europe/Paris
+      # Écrits par install.sh dans .env : adresse HTTPS Tailscale et relais iOS (ntfy.sh ne reçoit
+      # que l'identifiant du message, jamais le texte). Les deux vont ensemble, ou aucun.
+      NTFY_BASE_URL: ${NTFY_BASE_URL:-}
+      NTFY_UPSTREAM_BASE_URL: ${NTFY_UPSTREAM_BASE_URL:-}
+      NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
+      NTFY_AUTH_FILE: /var/lib/ntfy/user.db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all # privé : sans compte, ni lecture ni envoi
+      NTFY_BEHIND_PROXY: "true"
+    volumes:
+      - /volume1/docker/ntfy/data:/var/lib/ntfy
+    networks:
+      - default
+      - partage
+
+# Les applis en Docker rejoignent ce réseau et envoient à http://ntfy
+networks:
+  partage:
+    external: true
+    name: ntfy-partage

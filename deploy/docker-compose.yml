@@ -9,11 +9,14 @@ services:
     environment:
       TZ: Europe/Paris
       # Valeurs écrites par install.sh dans le fichier .env (lisible par root seulement, hors Git)
-      NTFY_URL: http://tracol-ntfy
+      NTFY_URL: http://ntfy # serveur ntfy partagé du NAS (/volume1/docker/ntfy), réseau ntfy-partage
       NTFY_TOKEN: ${NTFY_TOKEN:-}
       TRACOL_URL: ${TRACOL_URL:-}
     volumes:
       - /volume1/docker/tracol-life/pb_data:/pb/pb_data
+    networks:
+      - default
+      - ntfy
 
   # Mise à jour automatique : vérifie toutes les heures (et à la demande depuis Plus → Mise à jour)
   # qu'une nouvelle image a été publiée, et redémarre l'appli si c'est le cas.
@@ -29,22 +32,8 @@ services:
       - /root/.docker:/root/.docker:ro # identifiants « docker login » du NAS (si l'image est privée)
       - /volume1/docker/tracol-life:/volume1/docker/tracol-life
 
-  # Notifications sur l'iPhone. Privé : sans compte, personne ne peut lire ni publier.
-  # upstream-base-url : seul un signal de réveil (identifiant du message) passe par ntfy.sh, pas le texte.
+
+networks:
   ntfy:
-    image: binwiederhier/ntfy:v2.15.0
-    container_name: tracol-ntfy
-    restart: unless-stopped
-    command: serve
-    ports:
-      - "8096:80"
-    environment:
-      TZ: Europe/Paris
-      NTFY_BASE_URL: ${NTFY_BASE_URL:-}
-      NTFY_UPSTREAM_BASE_URL: ${NTFY_UPSTREAM_BASE_URL:-}
-      NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
-      NTFY_AUTH_FILE: /var/lib/ntfy/user.db
-      NTFY_AUTH_DEFAULT_ACCESS: deny-all
-      NTFY_BEHIND_PROXY: "true"
-    volumes:
-      - /volume1/docker/tracol-life/ntfy:/var/lib/ntfy
+    external: true
+    name: ntfy-partage # créé par install.sh (et par l'installation de ntfy)

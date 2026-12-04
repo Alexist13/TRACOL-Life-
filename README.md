@@ -52,15 +52,27 @@ La version installée et la dernière vérification sont affichées dans cette m
 
 ### Notifications (ntfy)
 
-Le script installe aussi **ntfy** (conteneur `tracol-ntfy`), privé : sans compte, personne ne peut
-lire ni publier. Il crée un compte pour l'appli (publication, jeton dans `.env`, lisible par root
-seulement, jamais dans Git) et un compte pour l'iPhone (lecture), dont il demande le mot de passe.
-Adresse : `https://<nom-tailscale>:8444`. Pour les notifications instantanées sur iPhone, seul un
-signal de réveil (identifiant du message) passe par ntfy.sh, jamais le texte.
+**ntfy** est un service du NAS à part entière, partagé par toutes les applis (dossier
+`/volume1/docker/ntfy`, conteneur `ntfy`, réseau Docker `ntfy-partage`). Le script de TRACOL Life
+l'installe s'il manque (et reprend automatiquement une ancienne installation `tracol-ntfy`).
+Installation seule :
+
+```sh
+sudo sh -c 'docker pull -q ghcr.io/alexist13/tracol-life:latest && docker run --rm --entrypoint cat ghcr.io/alexist13/tracol-life:latest /installer/ntfy/install.sh | sh'
+```
+
+Il est privé : sans compte, personne ne peut lire ni publier. Chaque appli a son compte d'envoi
+(`<appli>-appli`, sujets `<appli>…` seulement, jeton gardé côté serveur, jamais dans Git) ; le
+compte de l'iPhone lit tous les sujets. Adresse : `https://<nom-tailscale>:8444` (et
+`http://ntfy` depuis un conteneur du réseau `ntfy-partage`). Pour les notifications instantanées
+sur iPhone, seul un signal de réveil (identifiant du message) passe par ntfy.sh, jamais le texte.
+
+Relier une autre appli : `sudo sh /volume1/docker/ntfy/ntfy-appli.sh nom-appli` (affiche son jeton,
+les adresses et un exemple d'envoi).
 
 Sur l'iPhone, une seule fois : appli **ntfy** (App Store) → Réglages → Utilisateurs → ajouter le
-serveur et le compte ; puis « + » → sujet `tracol` → « Utiliser un autre serveur » → l'adresse
-ci-dessus. Test : TRACOL Life → *Plus → Notifications → « Envoyer une notification de test »*.
+serveur et le compte ; puis pour chaque appli « + » → son sujet (ex. `tracol`) → « Utiliser un
+autre serveur » → l'adresse ci-dessus. Test : TRACOL Life → *Plus → Notifications*.
 
 ### Sauvegardes
 
