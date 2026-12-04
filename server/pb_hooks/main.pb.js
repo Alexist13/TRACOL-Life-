@@ -610,3 +610,24 @@ routerAdd(
   },
   $apis.requireAuth("users"),
 );
+
+// ------------------------------------------------------------------ Tâches
+// Cocher une tâche : date « fait le » ; si elle est récurrente, la suivante est créée.
+onRecordUpdate((e) => {
+  const avant = e.record.original().getString("etat");
+  const apres = e.record.getString("etat");
+  if (apres === "fait" && avant !== "fait") e.record.set("fait_le", new Date().toISOString());
+  if (apres !== "fait") e.record.set("fait_le", "");
+  e.next();
+  if (apres !== "fait" || avant === "fait" || !e.record.getString("recurrence")) return;
+  const T = require(`${__hooks}/lib/taches.js`);
+  const D = require(`${__hooks}/lib/donnees.js`);
+  const prochaine = T.prochaineEcheance(e.record.getString("recurrence"), e.record.getString("echeance"), D.maintenant().jour);
+  if (!prochaine) return;
+  const suite = new Record(e.record.collection());
+  for (const champ of ["owner", "titre", "note", "projet", "priorite", "recurrence"]) suite.set(champ, e.record.get(champ));
+  suite.set("echeance", prochaine);
+  suite.set("etat", "a_faire");
+  suite.set("source", "appli");
+  e.app.save(suite);
+}, "tasks");

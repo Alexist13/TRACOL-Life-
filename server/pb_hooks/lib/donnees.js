@@ -97,6 +97,7 @@ function bilanDuMatin(user, auj, heure) {
     conseil: c ? c.conseil : null,
     semaine: c ? c.semaine : null,
     meteo: avec(() => require(`${__hooks}/lib/sources.js`).meteo(auj)),
+    taches: tachesDuBilan(user, auj, avec),
     maison: avec(() => require(`${__hooks}/lib/maison.js`).resume(require(`${__hooks}/lib/sources.js`).maison())),
     ...agendaDuBilan(user, auj, avec),
     objectif: c ? c.objectif.prog : undefined,
@@ -113,6 +114,16 @@ function bilanDuMatin(user, auj, heure) {
   rec.set("contenu", contenu);
   $app.save(rec);
   return rec;
+}
+
+/** Tâches dues aujourd'hui ou en retard ; section omise si l'utilisateur n'a jamais créé de tâche. */
+function tachesDuBilan(user, auj, avec) {
+  const T = require(`${__hooks}/lib/taches.js`);
+  return avec(() => {
+    const ouvertes = $app.findRecordsByFilter("tasks", "owner = {:owner} && etat = 'a_faire'", "", 0, 0, { owner: user.id });
+    if (!ouvertes.length && !$app.findRecordsByFilter("tasks", "owner = {:owner}", "", 1, 0, { owner: user.id }).length) return undefined;
+    return T.duJour(ouvertes.map((r) => ({ titre: r.getString("titre"), etat: "a_faire", echeance: r.getString("echeance"), priorite: r.getString("priorite") })), auj);
+  });
 }
 
 /** Agenda du jour et des 7 prochains jours (sections omises si aucun calendrier). */
