@@ -11,6 +11,9 @@ IMAGE="ghcr.io/alexist13/tracol-life:latest"
 DOSSIER="/volume1/docker/tracol-life"
 PORT=8095
 CONTENEUR="tracol-life"
+NTFY_PORT=8096
+NTFY_HTTPS=8444
+NTFY_CONTENEUR="tracol-ntfy"
 
 # ---------------------------------------------------------------- affichage
 if [ -t 1 ]; then V="$(printf '\033[32m')"; R="$(printf '\033[31m')"; J="$(printf '\033[33m')"; G="$(printf '\033[1m')"; N="$(printf '\033[0m')"; else V= R= J= G= N=; fi
@@ -83,6 +86,10 @@ services:
       - "8095:8090" # 8090 est gardé pour le futur hub « Mes outils »
     environment:
       TZ: Europe/Paris
+      # Valeurs écrites par install.sh dans le fichier .env (lisible par root seulement, hors Git)
+      NTFY_URL: http://tracol-ntfy
+      NTFY_TOKEN: ${NTFY_TOKEN:-}
+      TRACOL_URL: ${TRACOL_URL:-}
     volumes:
       - /volume1/docker/tracol-life/pb_data:/pb/pb_data
 
@@ -99,6 +106,26 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - /root/.docker:/root/.docker:ro # identifiants « docker login » du NAS (si l'image est privée)
       - /volume1/docker/tracol-life:/volume1/docker/tracol-life
+
+  # Notifications sur l'iPhone. Privé : sans compte, personne ne peut lire ni publier.
+  # upstream-base-url : seul un signal de réveil (identifiant du message) passe par ntfy.sh, pas le texte.
+  ntfy:
+    image: binwiederhier/ntfy:v2.15.0
+    container_name: tracol-ntfy
+    restart: unless-stopped
+    command: serve
+    ports:
+      - "8096:80"
+    environment:
+      TZ: Europe/Paris
+      NTFY_BASE_URL: ${NTFY_BASE_URL:-}
+      NTFY_UPSTREAM_BASE_URL: ${NTFY_UPSTREAM_BASE_URL:-}
+      NTFY_CACHE_FILE: /var/lib/ntfy/cache.db
+      NTFY_AUTH_FILE: /var/lib/ntfy/user.db
+      NTFY_AUTH_DEFAULT_ACCESS: deny-all
+      NTFY_BEHIND_PROXY: "true"
+    volumes:
+      - /volume1/docker/tracol-life/ntfy:/var/lib/ntfy
 FIN_COMPOSE
 ok "docker-compose.yml"
 
@@ -178,7 +205,14 @@ if ! docker ps --format '{{.Names}}' | grep -qx "$CONTENEUR"; then
     echec "Le port $PORT est déjà utilisé par un autre service." "Libère ce port, ou change « 8095 » dans $DOSSIER/docker-compose.yml puis relance."
   fi
 fi
+if ! docker ps --format '{{.Names}}' | grep -qx "$NTFY_CONTENEUR"; then
+  if (netstat -tln 2> /dev/null || ss -tln 2> /dev/null) | grep -q "[:.]$NTFY_PORT "; then
+    echec "Le port $NTFY_PORT (notifications ntfy) est déjà utilisé par un autre service." "Libère ce port, ou change « 8096 » dans $DOSSIER/docker-compose.yml puis relance."
+  fi
+fi
 cd "$DOSSIER" || echec "Impossible d'aller dans $DOSSIER." ""
+# Réglages propres à ce NAS (adresses, jeton ntfy) : fichier .env lu par docker compose, root seulement.
+touch .env && chmod 600 .env || echec "Impossible de créer $DOSSIER/.env." ""
 $COMPOSE pull -q > /tmp/tracol-pull.log 2>&1 || {
   cat /tmp/tracol-pull.log
   echec "Téléchargement de l'image impossible." "Si « denied » ou « unauthorized » : rends le paquet public sur GitHub (Packages → tracol-life → Package settings → Change visibility), ou lance « sudo docker login ghcr.io -u alexist13 » avec un jeton read:packages."
@@ -311,6 +345,95 @@ else
   fi
 fi
 
+# ---------------------------------------------------------------- 6. notifications
+etape "Notifications sur l'iPhone (ntfy)"
+# env_set CLE VALEUR : remplace ou ajoute une ligne du fichier .env
+env_set() { grep -v "^$1=" "$DOSSIER/.env" > "$DOSSIER/.env.tmp" 2> /dev/null; printf '%s=%s\n' "$1" "$2" >> "$DOSSIER/.env.tmp"; mv "$DOSSIER/.env.tmp" "$DOSSIER/.env"; chmod 600 "$DOSSIER/.env"; }
+env_get() { sed -n "s/^$1=//p" "$DOSSIER/.env" 2> /dev/null | tail -n1; }
+NTFY_ADRESSE=""
+NTFY="docker exec $NTFY_CONTENEUR ntfy"
+if [ -z "$NOM" ]; then
+  attention "Pas d'adresse Tailscale : étape sautée (l'iPhone doit joindre ntfy en HTTPS)."
+else
+  EXISTANT=$(tailscale serve status 2> /dev/null)
+  if printf '%s' "$EXISTANT" | grep -q "127.0.0.1:$NTFY_PORT"; then
+    ok "adresse HTTPS de ntfy déjà configurée"
+  else
+    tailscale serve --bg --https=$NTFY_HTTPS "http://127.0.0.1:$NTFY_PORT" > /tmp/tracol-serve-ntfy.log 2>&1 || {
+      cat /tmp/tracol-serve-ntfy.log
+      echec "Adresse HTTPS de ntfy impossible à configurer." ""
+    }
+  fi
+  NTFY_ADRESSE="https://$NOM:$NTFY_HTTPS"
+  env_set NTFY_BASE_URL "$NTFY_ADRESSE"
+  env_set NTFY_UPSTREAM_BASE_URL "https://ntfy.sh"
+  [ -n "$ADRESSE" ] && env_set TRACOL_URL "$ADRESSE"
+  $COMPOSE up -d ntfy > /tmp/tracol-up.log 2>&1 || { cat /tmp/tracol-up.log; echec "ntfy ne démarre pas." ""; }
+  i=0
+  until curl -fsS "http://127.0.0.1:$NTFY_PORT/v1/health" 2> /dev/null | grep -q '"healthy":true'; do
+    i=$((i + 1))
+    if [ $i -ge 30 ]; then
+      docker logs --tail 20 "$NTFY_CONTENEUR" 2>&1
+      echec "ntfy ne répond pas après 60 secondes." "Les dernières lignes du journal sont affichées ci-dessus."
+    fi
+    sleep 2
+  done
+  ok "ntfy démarré sur $NTFY_ADRESSE"
+
+  # Compte de l'appli : publie seulement, sur les sujets « tracol… ». Mot de passe aléatoire jamais utilisé (jeton).
+  if ! $NTFY user list 2>&1 | grep -q "user tracol-appli "; then
+    MDP=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')
+    docker exec -e NTFY_PASSWORD="$MDP" "$NTFY_CONTENEUR" ntfy user add tracol-appli > /tmp/tracol-ntfy.log 2>&1 || { cat /tmp/tracol-ntfy.log; echec "Création du compte ntfy de l'appli impossible." ""; }
+    MDP=
+  fi
+  $NTFY access tracol-appli 'tracol*' write-only > /dev/null 2>&1 || echec "Droits ntfy de l'appli impossibles à régler." ""
+  JETON_NTFY=$(env_get NTFY_TOKEN)
+  if [ -z "$JETON_NTFY" ] || ! curl -fsS -o /dev/null -H "Authorization: Bearer $JETON_NTFY" "http://127.0.0.1:$NTFY_PORT/v1/account" 2> /dev/null; then
+    JETON_NTFY=$($NTFY token add tracol-appli 2>&1 | grep -o 'tk_[a-z0-9]*' | head -n1)
+    [ -n "$JETON_NTFY" ] || echec "Création du jeton ntfy impossible." ""
+    env_set NTFY_TOKEN "$JETON_NTFY"
+  fi
+  ok "compte de l'appli prêt (jeton gardé dans $DOSSIER/.env)"
+
+  # Compte de l'iPhone : lit seulement.
+  DEFAUT=$(printf '%s' "${EMAIL%%@*}" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-')
+  while :; do
+    demander "Nom d'utilisateur ntfy pour l'iPhone" "${DEFAUT:-iphone}"
+    NTFY_USER="$REP"
+    case "$NTFY_USER" in tracol-appli | "" | *[!a-z0-9_-]*) attention "lettres minuscules, chiffres, - et _ seulement (et pas tracol-appli)" ;; *) break ;; esac
+  done
+  if $NTFY user list 2>&1 | grep -q "user $NTFY_USER "; then
+    ok "le compte ntfy « $NTFY_USER » existe déjà (mot de passe inchangé)"
+  else
+    while :; do
+      demander_secret "Mot de passe ntfy de l'iPhone (8 caractères minimum)"
+      NTFY_PW="$REP"
+      [ ${#NTFY_PW} -ge 8 ] || { attention "trop court"; continue; }
+      demander_secret "Confirme le mot de passe ntfy"
+      [ "$REP" = "$NTFY_PW" ] && break
+      attention "les deux saisies sont différentes"
+    done
+    docker exec -e NTFY_PASSWORD="$NTFY_PW" "$NTFY_CONTENEUR" ntfy user add "$NTFY_USER" > /tmp/tracol-ntfy.log 2>&1 || { cat /tmp/tracol-ntfy.log; echec "Création du compte ntfy de l'iPhone impossible." ""; }
+    NTFY_PW= REP=
+    ok "compte ntfy « $NTFY_USER » créé"
+  fi
+  $NTFY access "$NTFY_USER" 'tracol*' read-only > /dev/null 2>&1 || echec "Droits ntfy de l'iPhone impossibles à régler." ""
+
+  # L'appli reçoit l'adresse de ntfy et son jeton (redémarrage du conteneur).
+  $COMPOSE up -d tracol-life > /tmp/tracol-up.log 2>&1 || { cat /tmp/tracol-up.log; echec "Redémarrage de l'appli impossible." ""; }
+  i=0
+  until curl -fsS "http://127.0.0.1:$PORT/api/health" > /dev/null 2>&1; do
+    i=$((i + 1)); [ $i -ge 45 ] && echec "L'appli ne répond pas après 90 secondes." ""; sleep 2
+  done
+  if curl -fsS -o /dev/null -H "Authorization: Bearer $JETON_NTFY" -H "Title: TRACOL Life" -H "Tags: white_check_mark" \
+    -d "Les notifications fonctionnent." "http://127.0.0.1:$NTFY_PORT/tracol" 2> /dev/null; then
+    ok "notification de test envoyée sur le sujet « tracol »"
+  else
+    attention "l'envoi de la notification de test a échoué"
+  fi
+  JETON_NTFY=
+fi
+
 # ---------------------------------------------------------------- fin
 printf '\n%s✔ TRACOL Life est installé.%s\n\n' "$V$G" "$N"
 if [ -n "$ADRESSE" ]; then
@@ -320,6 +443,14 @@ if [ -n "$ADRESSE" ]; then
 else
   info "Pour l'instant, à la maison : http://<adresse-du-NAS>:$PORT"
   info "(l'installation sur l'écran d'accueil demande l'adresse HTTPS : voir l'étape 5)"
+fi
+if [ -n "$NTFY_ADRESSE" ]; then
+  printf '\n  %sNotifications sur l'"'"'iPhone (une seule fois)%s\n' "$G" "$N"
+  info "1. App Store : installe « ntfy »."
+  info "2. Dans ntfy : Réglages → Utilisateurs → ajouter : serveur $NTFY_ADRESSE,"
+  info "   utilisateur « $NTFY_USER » et son mot de passe."
+  info "3. « + » → sujet « tracol » → « Utiliser un autre serveur » → $NTFY_ADRESSE → S'abonner."
+  info "4. Dans TRACOL Life : Plus → Notifications → « Envoyer une notification de test »."
 fi
 printf '\n  %sMise à jour automatique%s\n' "$G" "$N"
 info "Le conteneur tracol-life-updater vérifie toutes les heures s'il y a une nouvelle version."

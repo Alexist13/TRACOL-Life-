@@ -50,6 +50,18 @@ La version installée et la dernière vérification sont affichées dans cette m
 > Installé avant cette version ? Relance une fois la commande d'installation ci-dessus (données
 > conservées) ; l'ancienne tâche du Planificateur de tâches DSM peut ensuite être supprimée.
 
+### Notifications (ntfy)
+
+Le script installe aussi **ntfy** (conteneur `tracol-ntfy`), privé : sans compte, personne ne peut
+lire ni publier. Il crée un compte pour l'appli (publication, jeton dans `.env`, lisible par root
+seulement, jamais dans Git) et un compte pour l'iPhone (lecture), dont il demande le mot de passe.
+Adresse : `https://<nom-tailscale>:8444`. Pour les notifications instantanées sur iPhone, seul un
+signal de réveil (identifiant du message) passe par ntfy.sh, jamais le texte.
+
+Sur l'iPhone, une seule fois : appli **ntfy** (App Store) → Réglages → Utilisateurs → ajouter le
+serveur et le compte ; puis « + » → sujet `tracol` → « Utiliser un autre serveur » → l'adresse
+ci-dessus. Test : TRACOL Life → *Plus → Notifications → « Envoyer une notification de test »*.
+
 ### Sauvegardes
 
 - `pb_data` est dans le partage `docker`, déjà couvert par les instantanés Btrfs.

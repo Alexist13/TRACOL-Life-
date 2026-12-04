@@ -5,10 +5,10 @@
   import { THEMES, ACCENTS, FONDS, appliquer, normaliser } from "#lib/apparence.js";
   import WithingsReglages from "#lib/WithingsReglages.svelte";
   import MiseAJour from "#lib/MiseAJour.svelte";
+  import Notifications from "#lib/Notifications.svelte";
 
   let prenom = $state(session.user?.prenom || "");
   let bilanHeure = $state(session.user?.bilan_heure || "07:00");
-  let ntfySujet = $state(session.user?.ntfy_sujet || "");
   let message = $state("");
   let erreur = $state("");
   let enCours = $state(false);
@@ -32,7 +32,6 @@
       await pb.collection("users").update(session.user.id, {
         prenom: prenom.trim(),
         bilan_heure: bilanHeure,
-        ntfy_sujet: ntfySujet.trim(),
       });
       message = "Réglages enregistrés.";
     } catch (e) {
@@ -75,13 +74,13 @@
   <label for="heure">Heure du bilan du matin</label>
   <input id="heure" type="time" bind:value={bilanHeure} required />
 
-  <label for="ntfy">Sujet ntfy des notifications</label>
-  <input id="ntfy" bind:value={ntfySujet} maxlength="120" placeholder="à remplir quand ntfy sera installé (#22)" autocapitalize="off" autocomplete="off" spellcheck="false" />
 
   {#if message}<p class="ok" role="status">{message}</p>{/if}
   {#if erreur}<p class="error" role="alert">{erreur}</p>{/if}
   <button class="block" type="submit" disabled={enCours}>{enCours ? "Enregistrement…" : "Enregistrer"}</button>
 </form>
+
+<Notifications />
 
 <WithingsReglages />
 

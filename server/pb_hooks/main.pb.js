@@ -380,3 +380,30 @@ routerAdd(
   },
   $apis.requireAuth("users"),
 );
+
+// ------------------------------------------------------------------ Notifications (ntfy)
+// ntfy tourne à côté de l'appli (deploy/docker-compose.yml) ; l'adresse et le jeton viennent de
+// l'environnement du conteneur (fichier .env écrit par install.sh), jamais du code.
+
+// GET /api/tracol/ntfy → { configure, sujet }
+routerAdd(
+  "GET",
+  "/api/tracol/ntfy",
+  (e) => {
+    const N = require(`${__hooks}/lib/ntfy.js`);
+    return e.json(200, { configure: N.configure(), sujet: N.sujet(e.auth) });
+  },
+  $apis.requireAuth("users"),
+);
+
+// POST /api/tracol/ntfy/test → envoie une notification de test
+routerAdd(
+  "POST",
+  "/api/tracol/ntfy/test",
+  (e) => {
+    const N = require(`${__hooks}/lib/ntfy.js`);
+    N.envoyer(e.auth, { titre: "TRACOL Life", message: "Notification de test : tout fonctionne.", tags: "white_check_mark", lien: "/aujourdhui" });
+    return e.json(200, { envoye: true, sujet: N.sujet(e.auth) });
+  },
+  $apis.requireAuth("users"),
+);
