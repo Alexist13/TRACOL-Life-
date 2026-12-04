@@ -102,6 +102,10 @@ function bilanDuMatin(user, auj, heure) {
     ...agendaDuBilan(user, auj, avec),
     objectif: c ? c.objectif.prog : undefined,
     ajustement: c ? c.objectif.ajustement : undefined,
+    objectifs: avec(() => {
+      const liste = objectifsDe(user, auj, c ? c.objectif.prog : null);
+      return liste.length ? require(`${__hooks}/lib/objectifs.js`).lignesBilan(liste) : undefined;
+    }),
   });
   let rec;
   try {
@@ -114,6 +118,42 @@ function bilanDuMatin(user, auj, heure) {
   rec.set("contenu", contenu);
   $app.save(rec);
   return rec;
+}
+
+/**
+ * Objectifs de l'utilisateur avec leur avancement calculé (pct, texte, prochaine action).
+ * @param {any} progPoids progression de l'objectif de poids (calculée si non fournie)
+ */
+function objectifsDe(user, auj, progPoids) {
+  const G = require(`${__hooks}/lib/objectifs.js`);
+  const recs = $app.findRecordsByFilter("goals", "owner = {:owner}", "created", 0, 0, { owner: user.id });
+  if (!recs.length) return [];
+  const taches = $app.findRecordsByFilter("tasks", "owner = {:owner} && objectif != ''", "", 0, 0, { owner: user.id });
+  const parObjectif = {};
+  for (const t of taches) {
+    const k = t.getString("objectif");
+    (parObjectif[k] = parObjectif[k] || []).push({ id: t.id, titre: t.getString("titre"), etat: t.getString("etat"), echeance: t.getString("echeance"), priorite: t.getString("priorite") });
+  }
+  let prog = progPoids;
+  if (prog === undefined || (prog === null && recs.some((r) => r.getString("type") === "poids"))) prog = objectif(user, auj).prog;
+  return recs.map((r) => {
+    const g = {
+      id: r.id,
+      titre: r.getString("titre"),
+      note: r.getString("note"),
+      horizon: r.getString("horizon"),
+      type: r.getString("type"),
+      depart: r.get("depart"),
+      cible: r.get("cible"),
+      actuel: r.get("actuel"),
+      unite: r.getString("unite"),
+      echeance: r.getString("echeance"),
+      etat: r.getString("etat"),
+      parent: r.getString("parent"),
+    };
+    const t = parObjectif[r.id] || [];
+    return { ...g, ...G.avancement(g, t, g.type === "poids" ? prog : null), taches: t };
+  });
 }
 
 /** Tâches dues aujourd'hui ou en retard ; section omise si l'utilisateur n'a jamais créé de tâche. */
@@ -156,4 +196,4 @@ function routeBilan(e, recalculer) {
   if (!rec) rec = bilanDuMatin(e.auth, auj, heure);
   return e.json(200, { ...JSON.parse(toString(rec.get("contenu"))), calcule: rec.getString("updated"), envoye: rec.getString("envoye_le") });
 }
-module.exports = { json, alimentation, bilan, poids, objectif, conseil, maintenant, bilanDuMatin, routeBilan };
+module.exports = { objectifsDe, json, alimentation, bilan, poids, objectif, conseil, maintenant, bilanDuMatin, routeBilan };

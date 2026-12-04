@@ -631,3 +631,16 @@ onRecordUpdate((e) => {
   suite.set("source", "appli");
   e.app.save(suite);
 }, "tasks");
+
+// GET /api/tracol/objectifs?aujourdhui=AAAA-MM-JJ → objectifs avec avancement calculé et tâches liées
+routerAdd(
+  "GET",
+  "/api/tracol/objectifs",
+  (e) => {
+    const D = require(`${__hooks}/lib/donnees.js`);
+    const auj = String(e.request.url.query().get("aujourdhui") || D.maintenant().jour);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("aujourdhui attendu au format AAAA-MM-JJ.");
+    return e.json(200, { objectifs: D.objectifsDe(e.auth, auj) });
+  },
+  $apis.requireAuth("users"),
+);

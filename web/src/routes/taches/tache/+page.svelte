@@ -2,11 +2,12 @@
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
-  import { errMsg } from "#lib/pb.js";
+  import { pb, errMsg } from "#lib/pb.js";
   import { tachesApi, projetsApi, raccourcis, PRIORITES, RECURRENCES } from "#lib/taches.js";
 
   let t = $state(null);
   let projets = $state([]);
+  let objectifs = $state([]);
   let erreur = $state("");
   let ok = $state("");
   let envoi = $state(false);
@@ -15,7 +16,7 @@
   onMount(async () => {
     try {
       const id = page.url.searchParams.get("id");
-      [t, projets] = await Promise.all([tachesApi.lire(id), projetsApi.tous()]);
+      [t, projets, objectifs] = await Promise.all([tachesApi.lire(id), projetsApi.tous(), pb.collection("goals").getFullList({ filter: "etat = 'en_cours'", sort: "titre" })]);
     } catch (e) {
       erreur = errMsg(e);
     }
@@ -31,6 +32,7 @@
         note: t.note,
         echeance: t.echeance || "",
         projet: t.projet || "",
+        objectif: t.objectif || "",
         priorite: t.priorite,
         recurrence: t.recurrence || "",
       });
@@ -87,6 +89,14 @@
         {#each projets as p}<option value={p.id}>{p.nom}</option>{/each}
       </select>
     </label>
+    {#if objectifs.length || t.objectif}
+      <label>Étape de l'objectif
+        <select bind:value={t.objectif}>
+          <option value="">— aucun</option>
+          {#each objectifs as o}<option value={o.id}>{o.titre}</option>{/each}
+        </select>
+      </label>
+    {/if}
     <label>Priorité
       <select bind:value={t.priorite}>
         {#each PRIORITES as p}<option value={p.cle}>{p.emoji} {p.nom}</option>{/each}

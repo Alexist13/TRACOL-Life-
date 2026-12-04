@@ -15,12 +15,13 @@ const complet = {
   prochainsJours: [{ jour: "2026-12-06", titre: "Anniversaire de Lan" }],
   objectif: { statut: "en_cours", cible: 75, perdu: 2.5, total: 8, pct: 31, reste: 5.5, ecart: 0.2, dateEstimee: "2027-03-18" },
   ajustement: null,
+  objectifs: ["Lire 2 livres (50 %)", "Maison (10 %) → Simuler le prêt"],
 };
 
 test("bilan complet : toutes les sections, dans l'ordre des horizons", () => {
   const b = B.bilanDuMatin(complet);
   assert.equal(b.titre, "Bonjour Alexis, nous sommes vendredi 4 décembre");
-  assert.deepEqual(b.sections.map((s) => s.cle), ["meteo", "agenda", "taches", "hier", "poids", "conseil", "semaine", "prochainsJours", "objectif"]);
+  assert.deepEqual(b.sections.map((s) => s.cle), ["meteo", "agenda", "taches", "hier", "poids", "conseil", "semaine", "prochainsJours", "objectif", "objectifs"]);
   assert.ok(b.sections.every((s) => s.etat === "ok"));
   const s = Object.fromEntries(b.sections.map((x) => [x.cle, x]));
   assert.deepEqual(s.agenda.lignes, ["10 h 30 · Dentiste"]);

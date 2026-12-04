@@ -113,6 +113,14 @@ function sectionObjectif(objectif, ajustement) {
   return { cle: "objectif", horizon: "long", titre: "Objectif de poids", etat: "ok", lignes, court };
 }
 
+/** Section « Objectifs » : lignes prêtes (lib/objectifs.js), une par objectif en cours. */
+function sectionObjectifs(lignes) {
+  if (lignes === undefined) return null;
+  if (lignes === null) return { cle: "objectifs", horizon: "long", titre: "Objectifs", etat: "indisponible", lignes: [] };
+  if (!lignes.length) return null;
+  return { cle: "objectifs", horizon: "long", titre: "Objectifs", etat: "ok", lignes: lignes.slice(0, 6) };
+}
+
 /** Section « Météo » : { texte } ou null. */
 function sectionMeteo(meteo) {
   if (meteo === undefined) return null;
@@ -148,6 +156,7 @@ function bilanDuMatin(d) {
     sectionSemaine(d.semaine),
     sectionListe("prochainsJours", "7 prochains jours", "court", d.prochainsJours, "Rien de prévu cette semaine.", (e) => `${dateLongue(e.jour)}${heureDe(e.debut) ? " " + heureDe(e.debut) : ""} · ${e.titre}`),
     sectionObjectif(d.objectif, d.ajustement),
+    sectionObjectifs(d.objectifs),
   ].filter(Boolean);
 
   // Notification : 4 lignes au plus, les plus utiles d'abord.
