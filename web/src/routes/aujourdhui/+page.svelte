@@ -2,6 +2,7 @@
   import { prenom } from "#lib/session.svelte.js";
   import BilanDuMatin from "#lib/BilanDuMatin.svelte";
   import ConseilDuJour from "#lib/ConseilDuJour.svelte";
+  import PhotosEnAttente from "#lib/PhotosEnAttente.svelte";
 
   const maintenant = new Date();
   const h = maintenant.getHours();
@@ -16,6 +17,7 @@
   <h1>{salut}{prenom() ? ` ${prenom()}` : ""}</h1>
 </header>
 
+<PhotosEnAttente />
 <BilanDuMatin />
 <ConseilDuJour />
 
