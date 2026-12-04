@@ -13,6 +13,7 @@ export const THEMES = [
 
 // Pastilles : [couleur en clair, couleur en sombre]
 export const ACCENTS = [
+  { cle: "citron", nom: "Citron", pastille: ["#4d7c0f", "#b6f24a"] },
   { cle: "vert", nom: "Vert", pastille: ["#3f9e2f", "#5cc24a"] },
   { cle: "bleu", nom: "Bleu", pastille: ["#2f6fd6", "#6aa5ff"] },
   { cle: "violet", nom: "Violet", pastille: ["#7546c9", "#a98cf2"] },
@@ -22,13 +23,15 @@ export const ACCENTS = [
 ];
 
 export const FONDS = [
+  { cle: "nuit", nom: "Tableau de bord", pastille: ["#f3f5f6", "#0f1214"] },
   { cle: "doux", nom: "Doux", pastille: ["#f4f6f2", "#121611"] },
   { cle: "blanc", nom: "Blanc / Noir", pastille: ["#ffffff", "#000000"] },
   { cle: "chaud", nom: "Chaud", pastille: ["#f8f2e8", "#18130d"] },
   { cle: "froid", nom: "Froid", pastille: ["#edf1f7", "#0e131c"] },
 ];
 
-export const DEFAUT = { theme: "auto", accent: "vert", fond: "doux" };
+// Style « tableau de bord » (piste B validée le 4 décembre 2026) : sombre, citron, fond nuit.
+export const DEFAUT = { theme: "sombre", accent: "citron", fond: "nuit" };
 
 /** Complète et nettoie une apparence (valeurs inconnues → défaut). */
 export function normaliser(a) {

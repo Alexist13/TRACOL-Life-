@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#f4f6f2" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#121611" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f3f5f6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0f1214" media="(prefers-color-scheme: dark)" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -20,10 +20,11 @@
         var a = {};
         try { a = JSON.parse(localStorage.getItem("tracol-apparence") || "{}") || {}; } catch (e) {}
         var h = document.documentElement;
-        var sombre = a.theme === "sombre" || (a.theme !== "clair" && matchMedia("(prefers-color-scheme: dark)").matches);
+        var t = a.theme || "sombre";
+        var sombre = t === "sombre" || (t === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
         h.setAttribute("data-mode", sombre ? "dark" : "light");
-        h.setAttribute("data-accent", a.accent || "vert");
-        h.setAttribute("data-fond", a.fond || "doux");
+        h.setAttribute("data-accent", a.accent || "citron");
+        h.setAttribute("data-fond", a.fond || "nuit");
       })();
     </script>
     %sveltekit.head%

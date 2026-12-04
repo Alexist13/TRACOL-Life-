@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { pb, api, errMsg } from "#lib/pb.js";
   import { session } from "#lib/session.svelte.js";
-  import { THEMES, ACCENTS, FONDS, appliquer, normaliser } from "#lib/apparence.js";
+  import { THEMES, ACCENTS, FONDS, DEFAUT, appliquer, normaliser } from "#lib/apparence.js";
   import WithingsReglages from "#lib/WithingsReglages.svelte";
   import MiseAJour from "#lib/MiseAJour.svelte";
   import Notifications from "#lib/Notifications.svelte";
@@ -64,6 +64,19 @@
     }
   }
 
+  /** Revient au style « tableau de bord » (sombre, citron, fond nuit). */
+  async function styleTableau() {
+    apparence = appliquer({ ...DEFAUT });
+    erreurApparence = "";
+    if (!session.user) return;
+    try {
+      await pb.collection("users").update(session.user.id, { apparence });
+    } catch (e) {
+      erreurApparence = errMsg(e);
+    }
+  }
+  const estTableau = $derived(apparence.theme === DEFAUT.theme && apparence.accent === DEFAUT.accent && apparence.fond === DEFAUT.fond);
+
   function deconnecter() {
     pb.authStore.clear();
   }
@@ -101,6 +114,9 @@
 
 <section class="card">
   <h2>Apparence</h2>
+  {#if !estTableau}
+    <button type="button" class="block" onclick={styleTableau}>Passer au style Tableau de bord</button>
+  {/if}
   <p class="etiquette">Thème</p>
   <div class="segments" role="radiogroup" aria-label="Thème">
     {#each THEMES as t (t.cle)}

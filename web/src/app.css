@@ -42,6 +42,8 @@
 }
 
 /* Fonds */
+:root[data-mode="light"][data-fond="nuit"] { --bg: #f3f5f6; --card: #ffffff; --text: #12171a; --muted: #5b666d; --line: #dfe5e8; }
+:root[data-mode="dark"][data-fond="nuit"] { --bg: #0f1214; --card: #181d21; --text: #e9eef0; --muted: #9aa6ad; --line: #262d33; }
 :root[data-mode="light"][data-fond="blanc"] { --bg: #ffffff; --card: #f6f7f6; --text: #1d1d1f; --muted: #6b6b70; --line: #e4e5e7; }
 :root[data-mode="dark"][data-fond="blanc"] { --bg: #000000; --card: #121212; --text: #f2f2f2; --muted: #9b9b9f; --line: #262628; }
 :root[data-mode="light"][data-fond="chaud"] { --bg: #f8f2e8; --card: #fffdf8; --text: #2a2118; --muted: #7a6b5a; --line: #eadfcc; }
@@ -50,6 +52,8 @@
 :root[data-mode="dark"][data-fond="froid"] { --bg: #0e131c; --card: #172030; --text: #e6ecf5; --muted: #93a1b5; --line: #26324a; }
 
 /* Couleurs principales */
+:root[data-mode="light"][data-accent="citron"] { --primary: #4d7c0f; --primary-strong: #3f6212; --primary-soft: #ecfccb; --on-primary: #ffffff; }
+:root[data-mode="dark"][data-accent="citron"] { --primary: #b6f24a; --primary-strong: #c9f77a; --primary-soft: #26331a; --on-primary: #0f1214; }
 :root[data-mode="light"][data-accent="bleu"] { --primary: #2f6fd6; --primary-strong: #2257ad; --primary-soft: #e1ebfb; }
 :root[data-mode="dark"][data-accent="bleu"] { --primary: #6aa5ff; --primary-strong: #93bdff; --primary-soft: #16284a; --on-primary: #08152b; }
 :root[data-mode="light"][data-accent="violet"] { --primary: #7546c9; --primary-strong: #5c34a6; --primary-soft: #ece5f9; }
@@ -67,14 +71,17 @@ html, body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 16px;
   line-height: 1.45;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
 }
 
-h1, h2, h3 { margin: 0 0 8px; line-height: 1.2; }
+h1, h2, h3 { margin: 0 0 8px; line-height: 1.2; font-family: "Space Grotesk", "Inter Variable", system-ui, sans-serif; font-weight: 600; letter-spacing: -0.01em; }
+h1 { font-weight: 700; }
+/* Chiffres des indicateurs : même police que les titres, chiffres alignés */
+.chiffre { font-family: "Space Grotesk", "Inter Variable", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 h1 { font-size: 1.6rem; }
 h2 { font-size: 1.15rem; }
 

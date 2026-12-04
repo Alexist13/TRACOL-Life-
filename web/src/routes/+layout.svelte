@@ -1,4 +1,7 @@
 <script>
+  import "@fontsource-variable/inter";
+  import "@fontsource/space-grotesk/latin-600.css";
+  import "@fontsource/space-grotesk/latin-700.css";
   import "../app.css";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
