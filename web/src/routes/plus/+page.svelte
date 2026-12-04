@@ -12,6 +12,8 @@
 
   let prenom = $state(session.user?.prenom || "");
   let bilanHeure = $state(session.user?.bilan_heure || "07:00");
+  let revueOff = $state(session.user?.revue_heure === "aucun");
+  let revueHeure = $state(session.user?.revue_heure && session.user.revue_heure !== "aucun" ? session.user.revue_heure : "18:00");
   let message = $state("");
   let erreur = $state("");
   let enCours = $state(false);
@@ -35,6 +37,7 @@
       await pb.collection("users").update(session.user.id, {
         prenom: prenom.trim(),
         bilan_heure: bilanHeure,
+        revue_heure: revueOff ? "aucun" : revueHeure,
       });
       message = "Réglages enregistrés.";
     } catch (e) {
@@ -76,6 +79,10 @@
 
   <label for="heure">Heure du bilan du matin</label>
   <input id="heure" type="time" bind:value={bilanHeure} required />
+
+  <label for="revue">Rappel de la revue de la semaine, le dimanche</label>
+  <input id="revue" type="time" bind:value={revueHeure} disabled={revueOff} required={!revueOff} />
+  <label class="case-revue"><input type="checkbox" bind:checked={revueOff} /> Pas de rappel</label>
 
 
   {#if message}<p class="ok" role="status">{message}</p>{/if}
@@ -145,4 +152,5 @@
   .fond { justify-content: flex-start; background: var(--card); color: var(--text); border: 1px solid var(--line); font-weight: 600; }
   .fond.actif { border: 2px solid var(--primary); }
   .apercu { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); flex: 0 0 auto; }
+  .case-revue { display: flex; gap: 6px; align-items: center; font-weight: normal; }
 </style>

@@ -102,6 +102,7 @@ function bilanDuMatin(user, auj, heure) {
     ...agendaDuBilan(user, auj, avec),
     objectif: c ? c.objectif.prog : undefined,
     ajustement: c ? c.objectif.ajustement : undefined,
+    priorites: avec(() => prioritesDuBilan(user, auj)),
     objectifs: avec(() => {
       const liste = objectifsDe(user, auj, c ? c.objectif.prog : null);
       return liste.length ? require(`${__hooks}/lib/objectifs.js`).lignesBilan(liste) : undefined;
@@ -192,6 +193,50 @@ function historique(user, de, a) {
   return { de, a, jours: jours.map(({ cibles, ...j }) => j), resume: { ...resume, phrase: H.phrase(resume) }, suggestion: sugg, reglages: N.reglages(perso) };
 }
 
+/** Revue de la semaine : tout ce qu'il faut pour la faire, calculé pour la semaine visée. */
+function revue(user, auj) {
+  const R = require(`${__hooks}/lib/revue.js`);
+  const semaine = R.semaineVisee(auj);
+  const { de, a } = R.periodeRevue(semaine);
+  const h = historique(user, de, a);
+  const p = poids(user.id, a);
+  const t = (r) => ({ id: r.id, titre: r.getString("titre"), echeance: r.getString("echeance"), priorite: r.getString("priorite"), etat: r.getString("etat"), objectif: r.getString("objectif") });
+  const faites = $app.findRecordsByFilter("tasks", "owner = {:o} && etat = 'fait' && fait_le >= {:de} && fait_le <= {:a}", "fait_le", 0, 0, { o: user.id, de: de + " 00:00:00", a: a + " 23:59:59" }).map(t);
+  const enRetard = $app.findRecordsByFilter("tasks", "owner = {:o} && etat = 'a_faire' && echeance != '' && echeance < {:l}", "echeance", 0, 0, { o: user.id, l: semaine }).map(t);
+  const fin = P.versJour(P.numJour(semaine) + 6);
+  const aVenir = $app.findRecordsByFilter("tasks", "owner = {:o} && etat = 'a_faire' && echeance >= {:l} && echeance <= {:f}", "echeance", 0, 0, { o: user.id, l: semaine, f: fin }).map(t);
+  let existante = null;
+  try {
+    const r = $app.findFirstRecordByFilter("reviews", "owner = {:o} && semaine = {:s}", { o: user.id, s: semaine });
+    existante = { priorites: JSON.parse(toString(r.get("priorites")) || "[]"), notes: r.getString("notes"), updated: r.getString("updated") };
+  } catch (_) {}
+  return {
+    semaine,
+    periode: { de, a },
+    alimentation: h.resume,
+    suggestion: h.suggestion,
+    poids: { tendance: p.tendance, variation7: p.variation7 },
+    taches: { faites, enRetard, aVenir },
+    objectifs: objectifsDe(user, a).filter((g) => g.etat === "en_cours"),
+    revue: existante,
+  };
+}
+
+/** Priorités de la semaine en cours pour le bilan du matin (undefined si pas de revue). */
+function prioritesDuBilan(user, auj) {
+  const R = require(`${__hooks}/lib/revue.js`);
+  let r;
+  try {
+    r = $app.findFirstRecordByFilter("reviews", "owner = {:o} && semaine = {:s}", { o: user.id, s: R.lundiDe(auj) });
+  } catch (_) {
+    return undefined;
+  }
+  const prio = JSON.parse(toString(r.get("priorites")) || "[]");
+  const ids = prio.map((x) => x.tache).filter(Boolean);
+  const faites = ids.length ? $app.findRecordsByFilter("tasks", "owner = {:o} && etat = 'fait'", "", 0, 0, { o: user.id }).map((x) => x.id).filter((id) => ids.includes(id)) : [];
+  return R.lignesBilan(prio, faites);
+}
+
 /** Tâches dues aujourd'hui ou en retard ; section omise si l'utilisateur n'a jamais créé de tâche. */
 function tachesDuBilan(user, auj, avec) {
   const T = require(`${__hooks}/lib/taches.js`);
@@ -232,4 +277,4 @@ function routeBilan(e, recalculer) {
   if (!rec) rec = bilanDuMatin(e.auth, auj, heure);
   return e.json(200, { ...JSON.parse(toString(rec.get("contenu"))), calcule: rec.getString("updated"), envoye: rec.getString("envoye_le") });
 }
-module.exports = { historique, objectifsDe, json, alimentation, bilan, poids, objectif, conseil, maintenant, bilanDuMatin, routeBilan };
+module.exports = { revue, historique, objectifsDe, json, alimentation, bilan, poids, objectif, conseil, maintenant, bilanDuMatin, routeBilan };

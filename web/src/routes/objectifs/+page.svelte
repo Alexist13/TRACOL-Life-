@@ -36,6 +36,11 @@
 
 {#if erreur}<p class="error">{erreur}</p>{/if}
 
+<a class="card revue" href="/objectifs/revue">
+  <strong>🎯 Revue de la semaine</strong>
+  <span class="muted">15 minutes pour faire le point et choisir tes 3 priorités.</span>
+</a>
+
 <div class="onglets" role="tablist">
   <button type="button" role="tab" aria-selected={filtre === "tous"} class:actif={filtre === "tous"} onclick={() => (filtre = "tous")}>Tous</button>
   {#each HORIZONS as h}
@@ -69,4 +74,5 @@
   .onglets button.actif { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
   .finis { display: flex; gap: 6px; align-items: center; font-size: 0.9rem; margin: 8px 0 16px; }
   h2 { font-size: 1.1rem; margin-top: 20px; }
+  .revue { display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; margin-top: 8px; }
 </style>

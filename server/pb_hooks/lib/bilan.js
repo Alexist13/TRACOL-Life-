@@ -150,6 +150,7 @@ function bilanDuMatin(d) {
     sectionListe("agenda", "Agenda du jour", "aujourdhui", d.agenda, "Rien de prévu aujourd'hui.", (e) => `${heureDe(e.debut) ? heureDe(e.debut) + " · " : ""}${e.titre}`),
     sectionListe("taches", "Tâches du jour", "aujourdhui", d.taches, "Aucune tâche prévue aujourd'hui.", (t) => (t.retard ? `⚠️ ${t.titre} (en retard)` : t.titre)),
     sectionMaison(d.maison),
+    sectionListe("priorites", "Priorités de la semaine", "court", d.priorites, "", (x) => x),
     sectionHier(d.hier),
     sectionPoids(d.poids, jour),
     sectionConseil(d.conseil),
@@ -168,6 +169,8 @@ function bilanDuMatin(d) {
   const taches = parCle.taches && parCle.taches.etat === "ok" ? parCle.taches.nombre : 0;
   if (agenda || taches) ajouter([agenda && `${agenda} rendez-vous`, taches && `${taches} tâche${taches > 1 ? "s" : ""}`].filter(Boolean).join(" et ") + " aujourd'hui.");
   if (parCle.maison && parCle.maison.court) ajouter(parCle.maison.court);
+  const prio = parCle.priorites && parCle.priorites.etat === "ok" ? parCle.priorites.lignes.find((l) => !l.startsWith("✓")) : null;
+  if (prio) ajouter(`🎯 ${prio}`);
   ajouter(parCle.hier && parCle.hier.court);
   ajouter(parCle.poids && parCle.poids.court);
   ajouter(parCle.objectif && parCle.objectif.court);

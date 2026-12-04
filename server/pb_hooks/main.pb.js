@@ -686,3 +686,78 @@ routerAdd(
   },
   $apis.requireAuth("users"),
 );
+
+// GET /api/tracol/revue?aujourdhui=AAAA-MM-JJ → données de la revue de la semaine (et revue déjà faite)
+routerAdd(
+  "GET",
+  "/api/tracol/revue",
+  (e) => {
+    const D = require(`${__hooks}/lib/donnees.js`);
+    const auj = String(e.request.url.query().get("aujourdhui") || D.maintenant().jour);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("aujourdhui attendu au format AAAA-MM-JJ.");
+    return e.json(200, D.revue(e.auth, auj));
+  },
+  $apis.requireAuth("users"),
+);
+
+// POST /api/tracol/revue { aujourdhui, priorites: [{ titre, tache?, objectif? }], notes } : enregistre la revue
+routerAdd(
+  "POST",
+  "/api/tracol/revue",
+  (e) => {
+    const D = require(`${__hooks}/lib/donnees.js`);
+    const R = require(`${__hooks}/lib/revue.js`);
+    const b = e.requestInfo().body || {};
+    const auj = String(b.aujourdhui || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("aujourdhui attendu au format AAAA-MM-JJ.");
+    const v = R.validerPriorites(b.priorites);
+    if (v.erreur) throw new BadRequestError(v.erreur);
+    const d = D.revue(e.auth, auj);
+    let rec;
+    try {
+      rec = $app.findFirstRecordByFilter("reviews", "owner = {:o} && semaine = {:s}", { o: e.auth.id, s: d.semaine });
+    } catch (_) {
+      rec = new Record($app.findCollectionByNameOrId("reviews"));
+      rec.set("owner", e.auth.id);
+      rec.set("semaine", d.semaine);
+    }
+    rec.set("priorites", v.priorites);
+    rec.set("notes", String(b.notes || "").slice(0, 5000));
+    rec.set("resume", {
+      alimentation: d.alimentation.phrase,
+      ecarts: d.alimentation.ecarts.map((x) => x.texte),
+      poids: d.poids,
+      faites: d.taches.faites.length,
+      enRetard: d.taches.enRetard.length,
+      objectifs: d.objectifs.map((g) => ({ titre: g.titre, pct: g.pct })),
+    });
+    $app.save(rec);
+    return e.json(200, { semaine: d.semaine, priorites: v.priorites });
+  },
+  $apis.requireAuth("users"),
+);
+
+// Rappel de la revue, le dimanche à l'heure choisie (18:00 par défaut), une seule fois.
+cronAdd("revue_rappel", "*/5 * * * *", () => {
+  const D = require(`${__hooks}/lib/donnees.js`);
+  const R = require(`${__hooks}/lib/revue.js`);
+  const N = require(`${__hooks}/lib/ntfy.js`);
+  if (!N.configure()) return;
+  const t = D.maintenant();
+  for (const user of $app.findAllRecords("users")) {
+    const reglage = user.getString("revue_heure");
+    let faite = false;
+    try {
+      $app.findFirstRecordByFilter("reviews", "owner = {:o} && semaine = {:s}", { o: user.id, s: R.semaineVisee(t.jour) });
+      faite = true;
+    } catch (_) {}
+    if (!R.rappelDu({ jour: t.jour, heure: t.heure, minute: t.minute, reglage, desactive: reglage === "aucun", revueFaite: faite, dejaRappele: user.getString("revue_rappele") })) continue;
+    try {
+      N.envoyer(user, { titre: "Revue de la semaine", message: "15 minutes pour faire le point et choisir tes 3 priorités de la semaine.", tags: "dart", lien: "/objectifs/revue" });
+      user.set("revue_rappele", t.jour);
+      $app.save(user);
+    } catch (err) {
+      console.log("rappel de revue : " + (err.message || err));
+    }
+  }
+});

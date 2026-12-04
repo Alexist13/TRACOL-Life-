@@ -77,3 +77,9 @@ test("maison : panne signalée dans la notification, rien sinon", () => {
   const ok = B.bilanDuMatin({ jour: "2026-12-04", maison: { texte: "Tout va bien (10 services en ligne).", court: "", pannes: [] } });
   assert.ok(!ok.notification.texte.includes("services"));
 });
+
+test("priorités de la semaine : section et première priorité ouverte dans la notification", () => {
+  const b = B.bilanDuMatin({ jour: "2026-12-08", priorites: ["✓ Simuler le prêt", "Courir 3 fois"] });
+  assert.deepEqual(b.sections.find((s) => s.cle === "priorites").lignes, ["✓ Simuler le prêt", "Courir 3 fois"]);
+  assert.equal(b.notification.texte.split("\n")[0], "🎯 Courir 3 fois");
+});
