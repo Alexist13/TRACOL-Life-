@@ -120,6 +120,13 @@ function sectionMeteo(meteo) {
   return { cle: "meteo", horizon: "aujourdhui", titre: "Météo", etat: "ok", lignes: [meteo.texte], court: meteo.court || meteo.texte };
 }
 
+/** Section « Maison » : { texte, court, pannes } (lib/maison.js) ou null. */
+function sectionMaison(maison) {
+  if (maison === undefined) return null;
+  if (maison === null) return { cle: "maison", horizon: "aujourdhui", titre: "Maison", etat: "indisponible", lignes: [] };
+  return { cle: "maison", horizon: "aujourdhui", titre: "Maison", etat: maison.pannes.length ? "alerte" : "ok", lignes: [maison.texte], court: maison.court };
+}
+
 const heureDe = (iso) => (iso && iso.length > 10 ? iso.slice(11, 16).replace(":", " h ") : "");
 
 /**
@@ -134,6 +141,7 @@ function bilanDuMatin(d) {
     sectionMeteo(d.meteo),
     sectionListe("agenda", "Agenda du jour", "aujourdhui", d.agenda, "Rien de prévu aujourd'hui.", (e) => `${heureDe(e.debut) ? heureDe(e.debut) + " · " : ""}${e.titre}`),
     sectionListe("taches", "Tâches du jour", "aujourdhui", d.taches, "Aucune tâche prévue aujourd'hui.", (t) => (t.retard ? `⚠️ ${t.titre} (en retard)` : t.titre)),
+    sectionMaison(d.maison),
     sectionHier(d.hier),
     sectionPoids(d.poids, jour),
     sectionConseil(d.conseil),
@@ -150,6 +158,7 @@ function bilanDuMatin(d) {
   const agenda = parCle.agenda && parCle.agenda.etat === "ok" ? parCle.agenda.nombre : 0;
   const taches = parCle.taches && parCle.taches.etat === "ok" ? parCle.taches.nombre : 0;
   if (agenda || taches) ajouter([agenda && `${agenda} rendez-vous`, taches && `${taches} tâche${taches > 1 ? "s" : ""}`].filter(Boolean).join(" et ") + " aujourd'hui.");
+  if (parCle.maison && parCle.maison.court) ajouter(parCle.maison.court);
   ajouter(parCle.hier && parCle.hier.court);
   ajouter(parCle.poids && parCle.poids.court);
   ajouter(parCle.objectif && parCle.objectif.court);

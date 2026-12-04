@@ -68,3 +68,11 @@ test("heure d'envoi : 07:00 par défaut, réglable", () => {
   assert.equal(B.heureAtteinte("08:15", 8, 0), false);
   assert.equal(B.heureAtteinte("n'importe quoi", 9, 0), true);
 });
+
+test("maison : panne signalée dans la notification, rien sinon", () => {
+  const panne = B.bilanDuMatin({ jour: "2026-12-04", maison: { texte: "⚠️ Sonarr ne répond pas.", court: "⚠️ Sonarr ne répond pas.", pannes: ["Sonarr"] } });
+  assert.equal(panne.notification.texte.split("\n")[0], "⚠️ Sonarr ne répond pas.");
+  assert.equal(panne.sections[0].etat, "alerte");
+  const ok = B.bilanDuMatin({ jour: "2026-12-04", maison: { texte: "Tout va bien (10 services en ligne).", court: "", pannes: [] } });
+  assert.ok(!ok.notification.texte.includes("services"));
+});

@@ -82,4 +82,19 @@ function agenda(user, de, a) {
   return { evenements, erreurs };
 }
 
-module.exports = { enCache, meteo, sourcesAgenda, lireIcs, agenda };
+/** État des services de la maison (cache 5 min) : [{ nom, ok }]. */
+function maison() {
+  const M = require(`${__hooks}/lib/maison.js`);
+  return enCache("maison", 300, () =>
+    M.services($os.getenv("MAISON_SERVICES"), $os.getenv("NAS_IP")).map((s) => {
+      try {
+        $http.send({ url: s.url, method: "GET", timeout: 4 });
+        return { nom: s.nom, ok: true }; // toute réponse HTTP = le service tourne
+      } catch (_) {
+        return { nom: s.nom, ok: false };
+      }
+    }),
+  );
+}
+
+module.exports = { enCache, meteo, sourcesAgenda, lireIcs, agenda, maison };

@@ -97,6 +97,7 @@ function bilanDuMatin(user, auj, heure) {
     conseil: c ? c.conseil : null,
     semaine: c ? c.semaine : null,
     meteo: avec(() => require(`${__hooks}/lib/sources.js`).meteo(auj)),
+    maison: avec(() => require(`${__hooks}/lib/maison.js`).resume(require(`${__hooks}/lib/sources.js`).maison())),
     ...agendaDuBilan(user, auj, avec),
     objectif: c ? c.objectif.prog : undefined,
     ajustement: c ? c.objectif.ajustement : undefined,
