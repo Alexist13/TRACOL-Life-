@@ -820,3 +820,32 @@ routerAdd(
   },
   $apis.requireAuth("users"),
 );
+
+// POST /api/tracol/position { lat, lon } : position du téléphone pour la météo « là où tu es »
+// (arrondie à ~5 km avant d'être gardée). { effacer: true } l'oublie. → { change } : faut-il refaire le bilan ?
+routerAdd(
+  "POST",
+  "/api/tracol/position",
+  (e) => {
+    const M = require(`${__hooks}/lib/meteo.js`);
+    const b = e.requestInfo().body || {};
+    const user = $app.findRecordById("users", e.auth.id);
+    if (b.effacer) {
+      user.set("position", null);
+      $app.save(user);
+      return e.json(200, { change: true });
+    }
+    if (!user.getBool("meteo_ici")) throw new BadRequestError("Active d'abord « Météo là où je suis » dans Plus.");
+    const p = M.arrondir(b.lat, b.lon);
+    if (!p) throw new BadRequestError("Position invalide.");
+    let avant = null;
+    try {
+      avant = JSON.parse(toString(user.get("position")) || "null");
+    } catch (_) {}
+    const change = !avant || avant.lat !== p.lat || avant.lon !== p.lon;
+    user.set("position", { ...p, le: new Date().toISOString() });
+    $app.save(user);
+    return e.json(200, { change });
+  },
+  $apis.requireAuth("users"),
+);

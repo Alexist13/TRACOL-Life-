@@ -25,11 +25,10 @@ function ville() {
   return M.VILLE_DEFAUT;
 }
 
-/** Météo du jour : { texte, court, ... } ; erreur si Open-Meteo ne répond pas. */
-function meteo(jour) {
+/** Météo d'un lieu : { texte, court, ... } ; erreur si Open-Meteo ne répond pas. */
+function meteoDe(v, jour) {
   const M = require(`${__hooks}/lib/meteo.js`);
-  const v = ville();
-  const r = enCache("meteo", 3600, () => {
+  const r = enCache(`meteo:${v.lat},${v.lon}`, 3600, () => {
     const rep = $http.send({ url: M.adresse(v), method: "GET", timeout: 10 });
     if (rep.statusCode !== 200) throw new Error("Open-Meteo a répondu " + rep.statusCode);
     return rep.json;
@@ -37,6 +36,30 @@ function meteo(jour) {
   const res = M.resumeDuJour(r, jour, v.nom);
   if (!res) throw new Error("pas de prévision pour " + jour);
   return res;
+}
+
+/** Position du téléphone enregistrée par l'appli (si l'utilisateur l'a permis), ou null. */
+function position(user) {
+  if (!user || !user.getBool("meteo_ici")) return null;
+  try {
+    const p = JSON.parse(toString(user.get("position")) || "null");
+    return p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && p.le ? p : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/** Météo du jour : ville de référence, plus « là où tu es » si utile. Le lieu en plus ne fait jamais échouer. */
+function meteo(jour, user) {
+  const M = require(`${__hooks}/lib/meteo.js`);
+  const [ref, ...autres] = M.lieux(ville(), position(user), Date.now());
+  const resumes = [meteoDe(ref, jour)];
+  for (const l of autres) {
+    try {
+      resumes.push(meteoDe(l, jour));
+    } catch (_) {}
+  }
+  return M.combiner(resumes);
 }
 
 /** Adresses ICS de l'utilisateur : [{ nom, url }] (champ caché). */
@@ -97,4 +120,4 @@ function maison() {
   );
 }
 
-module.exports = { enCache, meteo, sourcesAgenda, lireIcs, agenda, maison };
+module.exports = { position, enCache, meteo, sourcesAgenda, lireIcs, agenda, maison };

@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { pb, errMsg } from "#lib/pb.js";
   import { aujourdhui } from "#lib/jour.js";
+  import { envoyerPosition } from "#lib/position.js";
 
   /** @type {any} */
   let b = $state(null);
@@ -30,7 +31,11 @@
       enCours = false;
     }
   }
-  onMount(() => charger());
+  onMount(async () => {
+    await charger();
+    // Météo « là où tu es » : si la position a changé depuis le dernier bilan, on le refait.
+    if (await envoyerPosition()) await charger(true);
+  });
 
   const heureDe = (d) => (d ? new Date(d.replace(" ", "T")).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "");
 </script>

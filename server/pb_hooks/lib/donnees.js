@@ -96,7 +96,7 @@ function bilanDuMatin(user, auj, heure) {
     poids: avec(() => poids(user.id, auj)),
     conseil: c ? c.conseil : null,
     semaine: c ? c.semaine : null,
-    meteo: avec(() => require(`${__hooks}/lib/sources.js`).meteo(auj)),
+    meteo: avec(() => require(`${__hooks}/lib/sources.js`).meteo(auj, user)),
     taches: tachesDuBilan(user, auj, avec),
     maison: avec(() => require(`${__hooks}/lib/maison.js`).resume(require(`${__hooks}/lib/sources.js`).maison())),
     ...agendaDuBilan(user, auj, avec),

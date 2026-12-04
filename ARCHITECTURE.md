@@ -34,7 +34,7 @@ NAS Synology — projet Docker « tracol-life »
        └─ upstream-base-url = https://ntfy.sh  (réveil des iPhone uniquement, sans le contenu)
 
 Sources externes lues par les tâches planifiées :
-  Open-Meteo (météo Gardanne) · agenda (flux ICS) · état du NAS (n8n / ping des services)
+  Open-Meteo (météo Aix-en-Provence et là où je suis) · agenda (flux ICS) · état du NAS (n8n / ping des services)
   Plus tard : Withings (poids), IA (photo de l'assiette, commentaires)
 ```
 
@@ -108,7 +108,7 @@ Contenu :
 - **Aujourd'hui** : rendez-vous de l'agenda, tâches dues ou en retard, prochaines échéances.
 - **Objectifs** : court terme (semaine/mois), moyen terme (trimestre/année), long terme
   (plusieurs années). Pour chacun : avancement et prochaine action.
-- **Météo de Gardanne et maison** : prévisions du jour, état du NAS et des services.
+- **Météo (Aix-en-Provence et là où je suis) et maison** : prévisions du jour, état du NAS et des services.
 
 ### 3. Objectifs
 
@@ -124,7 +124,7 @@ Import unique des tâches ClickUp, puis abandon de ClickUp.
 ### 5. Agenda, météo, maison
 
 - Agenda : lecture d'un ou plusieurs flux ICS privés (Google Agenda et/ou iCloud), en lecture seule.
-- Météo : Open-Meteo (gratuit, sans clé), prévisions pour Gardanne.
+- Météo : Open-Meteo (gratuit, sans clé), prévisions pour Aix-en-Provence, plus la position du téléphone arrondie à ~5 km si le réglage est activé.
 - Maison : état des services du NAS (n8n, Plex, Zigbee2MQTT…), conso du PC (lue depuis n8n).
 
 ### Plus tard

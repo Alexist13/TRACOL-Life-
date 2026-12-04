@@ -1,7 +1,47 @@
 // Météo du jour (Open-Meteo, gratuit et sans clé ; modèles Météo-France pour la France).
 // Seule la position de la ville est envoyée, aucune donnée personnelle. Fonctions pures testées.
 
-const VILLE_DEFAUT = { nom: "Gardanne", lat: 43.4547, lon: 5.4692 };
+const VILLE_DEFAUT = { nom: "Aix-en-Provence", lat: 43.5297, lon: 5.4474 };
+const ICI = "Là où tu es";
+
+/** Position arrondie à 0,05° (environ 5 km) : assez pour la météo, sans dire où tu es exactement. */
+function arrondir(lat, lon) {
+  const a = (x) => Math.round(Number(x) * 20) / 20;
+  const la = a(lat), lo = a(lon);
+  if (!Number.isFinite(la) || !Number.isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) return null;
+  return { lat: la, lon: lo };
+}
+
+/** Distance en km entre deux positions (assez précis pour comparer des villes). */
+function distanceKm(a, b) {
+  const R = 6371, r = Math.PI / 180;
+  const x = (b.lon - a.lon) * r * Math.cos(((a.lat + b.lat) / 2) * r), y = (b.lat - a.lat) * r;
+  return Math.round(Math.sqrt(x * x + y * y) * R);
+}
+
+/**
+ * Lieux de la météo : la ville de référence, plus « là où tu es » si la position du téléphone est
+ * récente (moins de 36 h) et à plus de 15 km de la ville.
+ * @param {{ lat: number, lon: number, le: string }|null} position
+ * @param {number} maintenant  horodatage en ms
+ */
+function lieux(ville, position, maintenant) {
+  const out = [ville];
+  if (position && Number.isFinite(position.lat) && maintenant - Date.parse(position.le) < 36 * 3600 * 1000 && distanceKm(ville, position) > 15) {
+    out.push({ nom: ICI, lat: position.lat, lon: position.lon });
+  }
+  return out;
+}
+
+/** Résumés de plusieurs lieux → { texte, court } du bilan (lignes multiples, court combiné). */
+function combiner(resumes) {
+  if (resumes.length === 1) return resumes[0];
+  return {
+    texte: resumes.map((r) => r.texte).join("\n"),
+    lignes: resumes.map((r) => r.texte),
+    court: resumes.map((r) => `${r.lieu === ICI ? "📍" : r.lieu.split("-")[0]} ${r.court}`).join(" · "),
+  };
+}
 
 /** Adresse de l'appel (prévisions du jour et du lendemain, heure de Paris). */
 function adresse(v = VILLE_DEFAUT) {
@@ -72,7 +112,7 @@ function resumeDuJour(r, jour, ville = VILLE_DEFAUT.nom) {
   if (min <= 0) morceaux.push("Gel possible le matin.");
 
   const court = `${emoji} ${min} à ${max} °C${quand.length ? ", pluie " + quand.join(" et ") : ""}${rafales >= 50 ? `, rafales ${rafales} km/h` : ""}`;
-  return { texte: morceaux.join(" "), court, min, max, pluie, rafales };
+  return { texte: morceaux.join(" "), court, min, max, pluie, rafales, lieu: ville };
 }
 
-module.exports = { VILLE_DEFAUT, adresse, resumeDuJour, ciel };
+module.exports = { VILLE_DEFAUT, ICI, adresse, resumeDuJour, ciel, arrondir, distanceKm, lieux, combiner };

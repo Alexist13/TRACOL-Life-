@@ -125,7 +125,7 @@ function sectionObjectifs(lignes) {
 function sectionMeteo(meteo) {
   if (meteo === undefined) return null;
   if (meteo === null) return { cle: "meteo", horizon: "aujourdhui", titre: "Météo", etat: "indisponible", lignes: [] };
-  return { cle: "meteo", horizon: "aujourdhui", titre: "Météo", etat: "ok", lignes: [meteo.texte], court: meteo.court || meteo.texte };
+  return { cle: "meteo", horizon: "aujourdhui", titre: "Météo", etat: "ok", lignes: meteo.lignes || [meteo.texte], court: meteo.court || meteo.texte };
 }
 
 /** Section « Maison » : { texte, court, pannes } (lib/maison.js) ou null. */
