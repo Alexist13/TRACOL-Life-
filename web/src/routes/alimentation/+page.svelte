@@ -144,7 +144,7 @@
   {/if}
 </a>
 
-<p class="liens"><a href="/alimentation/plats">Mes plats enregistrés</a></p>
+<p class="liens"><a href="/alimentation/historique">Comment j'ai mangé (semaine, mois)</a> · <a href="/alimentation/plats">Mes plats enregistrés</a></p>
 
 <style>
   .entete { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }

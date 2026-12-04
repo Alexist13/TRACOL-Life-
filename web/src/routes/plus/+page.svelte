@@ -8,6 +8,7 @@
   import Notifications from "#lib/Notifications.svelte";
   import PhotosReglage from "#lib/PhotosReglage.svelte";
   import AgendaReglage from "#lib/AgendaReglage.svelte";
+  import ReglagesPortions from "#lib/ReglagesPortions.svelte";
 
   let prenom = $state(session.user?.prenom || "");
   let bilanHeure = $state(session.user?.bilan_heure || "07:00");
@@ -83,6 +84,7 @@
 </form>
 
 <Notifications />
+<ReglagesPortions />
 <PhotosReglage />
 <AgendaReglage />
 

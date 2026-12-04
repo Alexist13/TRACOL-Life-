@@ -135,3 +135,9 @@ export const photoApi = {
   etat: () => pb.send("/api/tracol/ia", { method: "GET" }),
   url: (r) => (r.photo ? pb.files.getURL(r, r.photo) : ""),
 };
+
+export const historiqueApi = {
+  lire: (de, a) => pb.send(`/api/tracol/historique?de=${de}&a=${a}`, { method: "GET" }),
+  reglages: (cibles, kcal) => pb.send("/api/tracol/reglages/portions", { method: "POST", body: kcal ? { cibles, kcal } : { cibles } }),
+  defaut: () => pb.send("/api/tracol/reglages/portions", { method: "POST", body: { defaut: true } }),
+};

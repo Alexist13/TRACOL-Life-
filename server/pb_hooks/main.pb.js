@@ -644,3 +644,45 @@ routerAdd(
   },
   $apis.requireAuth("users"),
 );
+
+// GET /api/tracol/historique?de=AAAA-MM-JJ&a=AAAA-MM-JJ (92 jours au plus) → jours, résumé, suggestion, réglages
+routerAdd(
+  "GET",
+  "/api/tracol/historique",
+  (e) => {
+    const P = require(`${__hooks}/lib/poids.js`);
+    const q = e.request.url.query();
+    const de = String(q.get("de") || ""), a = String(q.get("a") || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(de) || !/^\d{4}-\d{2}-\d{2}$/.test(a)) throw new BadRequestError("de et a attendus au format AAAA-MM-JJ.");
+    const ecart = P.numJour(a) - P.numJour(de);
+    if (ecart < 0 || ecart > 92) throw new BadRequestError("Période de 1 à 93 jours.");
+    return e.json(200, require(`${__hooks}/lib/donnees.js`).historique(e.auth, de, a));
+  },
+  $apis.requireAuth("users"),
+);
+
+// POST /api/tracol/reglages/portions { cibles, kcal } ou { defaut: true } : cibles du jour et kcal par portion.
+// POST /api/tracol/reglages/portions { cibles } seul : applique une suggestion validée (kcal inchangées).
+routerAdd(
+  "POST",
+  "/api/tracol/reglages/portions",
+  (e) => {
+    const H = require(`${__hooks}/lib/historique.js`);
+    const N = require(`${__hooks}/lib/nutrition.js`);
+    const D = require(`${__hooks}/lib/donnees.js`);
+    const b = e.requestInfo().body || {};
+    const user = $app.findRecordById("users", e.auth.id);
+    const perso = D.json(user, "cibles_portions") || {};
+    if (b.defaut) {
+      user.set("cibles_portions", null);
+    } else {
+      const actuels = N.reglages(perso);
+      const v = H.validerReglages({ cibles: b.cibles, kcal: b.kcal || actuels.kcal });
+      if (v.erreur) throw new BadRequestError(v.erreur);
+      user.set("cibles_portions", { ...perso, cibles: v.cibles, kcal: v.kcal });
+    }
+    $app.save(user);
+    return e.json(200, N.reglages(D.json(user, "cibles_portions")));
+  },
+  $apis.requireAuth("users"),
+);

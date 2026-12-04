@@ -156,6 +156,42 @@ function objectifsDe(user, auj, progPoids) {
   });
 }
 
+/**
+ * Historique de l'alimentation entre deux jours inclus : un bilan par jour et le résumé de la période,
+ * plus la suggestion d'ajustement des portions (calculée sur les 14 derniers jours jusqu'à `a`).
+ */
+function historique(user, de, a) {
+  const H = require(`${__hooks}/lib/historique.js`);
+  const perso = json(user, "cibles_portions");
+  const n1 = P.numJour(de), n2 = P.numJour(a);
+  const debut14 = Math.min(n1, n2 - 13);
+  const parJour = alimentation(user.id, P.versJour(debut14), a);
+  const jourDe = (n) => {
+    const j = P.versJour(n);
+    const b = bilan(parJour, j, perso);
+    const exterieur = ((parJour[j] || {}).repas || []).filter((r) => r.lieu === "restaurant" || r.lieu === "cantine").length;
+    return { jour: j, nbRepas: b.nbRepas, score: b.score, kcal: b.kcal, alcool: b.alcool, portions: b.portions, cibles: b.cibles, exterieur };
+  };
+  const jours = [];
+  for (let n = n1; n <= n2; n++) jours.push(jourDe(n));
+  const resume = H.resumePeriode(jours);
+  const quinze = [];
+  for (let n = n2 - 13; n <= n2; n++) quinze.push(jourDe(n));
+  const mesures = $app
+    .findRecordsByFilter("weights", "owner = {:owner} && jour >= {:d} && jour <= {:a}", "jour", 0, 0, { owner: user.id, d: P.versJour(n2 - 30), a })
+    .map((r) => ({ jour: r.getString("jour"), poids: r.getFloat("poids") }));
+  const s = P.serie(mesures);
+  const t0 = P.tendanceAu(s, P.versJour(n2 - 14)), t1 = P.tendanceAu(s, a);
+  const o = objectif(user, a);
+  const sugg = H.suggestion({
+    ciblesRespectees: H.resumePeriode(quinze).ciblesRespectees,
+    variation14: t0 != null && t1 != null ? Math.round((t1 - t0) * 10) / 10 : null,
+    cibles: o.cibles,
+    ajustementObjectif: o.ajustement,
+  });
+  return { de, a, jours: jours.map(({ cibles, ...j }) => j), resume: { ...resume, phrase: H.phrase(resume) }, suggestion: sugg, reglages: N.reglages(perso) };
+}
+
 /** Tâches dues aujourd'hui ou en retard ; section omise si l'utilisateur n'a jamais créé de tâche. */
 function tachesDuBilan(user, auj, avec) {
   const T = require(`${__hooks}/lib/taches.js`);
@@ -196,4 +232,4 @@ function routeBilan(e, recalculer) {
   if (!rec) rec = bilanDuMatin(e.auth, auj, heure);
   return e.json(200, { ...JSON.parse(toString(rec.get("contenu"))), calcule: rec.getString("updated"), envoye: rec.getString("envoye_le") });
 }
-module.exports = { objectifsDe, json, alimentation, bilan, poids, objectif, conseil, maintenant, bilanDuMatin, routeBilan };
+module.exports = { historique, objectifsDe, json, alimentation, bilan, poids, objectif, conseil, maintenant, bilanDuMatin, routeBilan };

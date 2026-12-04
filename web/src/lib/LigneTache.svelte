@@ -21,6 +21,7 @@
 </div>
 
 <style>
+  :global(.card) > .tache:first-child, :global(.avec-action:first-child) .tache { border-top: 0; }
   .tache { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
   .case { flex: 0 0 auto; width: 28px; height: 28px; min-height: 28px; padding: 0; border-radius: 50%; background: transparent; border: 2px solid var(--muted); color: var(--on-primary); font-size: 0.9rem; }
   .faite .case { background: var(--primary); border-color: var(--primary); }
