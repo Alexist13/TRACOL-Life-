@@ -25,13 +25,18 @@ function ecartJours(a, b) {
 }
 
 /** Section « Alimentation d'hier ». */
-function sectionHier(hier) {
+function sectionHier(hier, energie) {
   if (hier === null) return { cle: "hier", horizon: "aujourdhui", titre: "Alimentation d'hier", etat: "indisponible", lignes: [] };
   if (!hier || !hier.nbRepas) {
     return { cle: "hier", horizon: "aujourdhui", titre: "Alimentation d'hier", etat: "vide", lignes: ["Aucun repas noté hier."], court: "Hier : aucun repas noté." };
   }
   const ecarts = (hier.ecarts || []).filter((e) => e.type !== "vide").map((e) => e.texte);
   const lignes = [`Score d'équilibre : ${hier.score}/100 · environ ${hier.kcal} kcal (${hier.nbRepas} repas).`];
+  const vise = energie && (energie.cible ?? energie.entretien);
+  if (vise) {
+    const ecart = hier.kcal - vise;
+    lignes.push(`Repère calories : environ ${vise} kcal par jour${energie.cible != null ? " pour ton objectif" : ""}${Math.abs(ecart) >= 150 ? ` (hier ${ecart > 0 ? "+" : "−"}${Math.abs(ecart)}, estimation)` : " : hier, c'était dans la cible"}.`);
+  }
   if (ecarts.length) lignes.push(`À surveiller : ${ecarts.join(" ; ")}.`);
   else lignes.push("Toutes les cibles sont respectées. 👏");
   return {
@@ -110,7 +115,7 @@ function sectionObjectif(objectif, ajustement) {
     lignes.push(`Objectif ${fr(o.cible)} kg atteint. Bravo ! Pense à un objectif de maintien.`);
     court = "Objectif de poids atteint 🎉";
   } else {
-    lignes.push(`${fr(o.perdu)} kg perdus sur ${fr(o.total)} (${o.pct} %), reste ${fr(o.reste)} kg.`);
+    lignes.push(`${o.perdu >= 0 ? `${fr(o.perdu)} kg perdus` : `${fr(-o.perdu)} kg pris`} sur ${fr(o.total)} à perdre (${o.pct} %), reste ${fr(o.reste)} kg.`);
     const rythme = { debut: "C'est le début : la balance a besoin de 2 semaines pour parler.", en_cours: "Tu es dans le rythme prévu.", avance: "Tu es en avance sur le rythme prévu.", retard: `Tu es ${fr(o.ecart)} kg au-dessus du rythme prévu.` }[o.statut];
     if (rythme) lignes.push(rythme);
     if (o.dateEstimee) lignes.push(`Arrivée estimée : ${dateLongue(o.dateEstimee)} ${o.dateEstimee.slice(0, 4)}.`);
@@ -159,7 +164,7 @@ function bilanDuMatin(d) {
     sectionMaison(d.maison),
     sectionListe("priorites", "Priorités de la semaine", "court", d.priorites, "", (x) => x),
     sectionForme(d.forme),
-    sectionHier(d.hier),
+    sectionHier(d.hier, d.energie),
     sectionPoids(d.poids, jour),
     sectionConseil(d.conseil),
     sectionSemaine(d.semaine),

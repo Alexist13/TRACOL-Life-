@@ -57,7 +57,7 @@ function requeteClaude(modele, imageBase64) {
 /** Texte JSON de la réponse de Claude ; erreur lisible si refus ou réponse coupée. */
 function texteClaude(rep) {
   if (!rep || !Array.isArray(rep.content)) throw new Error("réponse de Claude illisible");
-  if (rep.stop_reason === "refusal") throw new Error("Claude a refusé d'analyser cette photo");
+  if (rep.stop_reason === "refusal") throw new Error("Claude a refusé de répondre");
   if (rep.stop_reason === "max_tokens") throw new Error("réponse de Claude incomplète");
   const bloc = rep.content.find((b) => b && b.type === "text");
   if (!bloc) throw new Error("réponse de Claude vide");

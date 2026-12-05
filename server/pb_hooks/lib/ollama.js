@@ -41,6 +41,23 @@ function analyser(imageBase64) {
   return { ...V.lireReponse(contenu), modele: modele() };
 }
 
+const modeleTexte = () => $os.getenv("OLLAMA_MODELE_TEXTE") || "gpt-oss:20b";
+
+/** Conversation texte (avis nutrition) avec le modèle texte du PC. @returns {{ texte: string, modele: string }} */
+function discuter(corps) {
+  let rep;
+  try {
+    rep = $http.send({ url: url() + "/api/chat", method: "POST", body: JSON.stringify(corps), headers: { "Content-Type": "application/json" }, timeout: 240 });
+  } catch (err) {
+    throw new Error("le PC ne répond pas (" + err + ")");
+  }
+  if (rep.statusCode === 404) throw new Error(`le modèle ${corps.model} n'est pas installé sur le PC (ollama pull ${corps.model})`);
+  if (rep.statusCode !== 200) throw new Error("Ollama a répondu " + rep.statusCode + (rep.json && rep.json.error ? " : " + rep.json.error : ""));
+  const texte = rep.json && rep.json.message ? rep.json.message.content : "";
+  if (!texte) throw new Error("réponse vide du PC");
+  return { texte, modele: corps.model };
+}
+
 /** Photo d'un repas enregistré, en base64. */
 function photoDuRepas(rec) {
   const nom = rec.getString("photo");
@@ -58,4 +75,4 @@ function photoDuRepas(rec) {
   }
 }
 
-module.exports = { configure, disponible, analyser, photoDuRepas, modele };
+module.exports = { configure, disponible, analyser, discuter, photoDuRepas, modele, modeleTexte };

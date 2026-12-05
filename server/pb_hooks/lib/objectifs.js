@@ -19,7 +19,7 @@ function avancement(g, taches = [], poids = null) {
     if (!poids) return { pct: null, texte: "Fixe ton objectif de poids pour suivre l'avancement.", prochaine };
     if (poids.statut === "sans_mesure") return { pct: null, texte: "Note ton poids pour suivre l'avancement.", prochaine };
     if (poids.statut === "atteint") return { pct: 100, texte: `${fr(poids.cible)} kg atteint 🎉`, prochaine };
-    return { pct: poids.pct, texte: `${fr(poids.perdu)} kg perdus sur ${fr(poids.total)}, reste ${fr(poids.reste)} kg.`, prochaine };
+    return { pct: poids.pct, texte: `${poids.perdu >= 0 ? `${fr(poids.perdu)} kg perdus` : `${fr(-poids.perdu)} kg pris`} sur ${fr(poids.total)}, reste ${fr(poids.reste)} kg.`, prochaine };
   }
   if (g.type === "chiffre") {
     const u = g.unite ? ` ${g.unite}` : "";

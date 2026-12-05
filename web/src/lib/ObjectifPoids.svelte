@@ -11,6 +11,10 @@
   let ajustement = $state(null);
   /** @type {number|null} */
   let actuel = $state(null);
+  /** @type {any} */
+  let derniere = $state(null);
+  /** @type {any} */
+  let energie = $state(null);
   let charge = $state(false);
   let edition = $state(false);
   let cible = $state(0);
@@ -25,7 +29,9 @@
       const [r, p] = await Promise.all([objectifApi.lire(), poidsApi.resume(aujourdhui(), 30)]);
       o = r.objectif;
       ajustement = r.ajustement;
+      energie = r.energie;
       actuel = p.tendance ?? p.dernier?.poids ?? null;
+      derniere = p.dernier;
       if (o) {
         cible = o.cible;
         rythme = o.rythme;
@@ -85,14 +91,15 @@
   {:else if o && !edition}
     <div class="chiffres">
       <div><span class="muted">Départ</span><strong>{kg(o.depart)}</strong></div>
-      <div><span class="muted">Actuel</span><strong>{o.actuel != null ? kg(o.actuel) : "–"}</strong></div>
+      <div><span class="muted">Dernière pesée</span><strong>{derniere ? kg(derniere.poids) : "–"}</strong>{#if o.actuel != null}<span class="muted">tendance {kg(o.actuel)}</span>{/if}</div>
       <div><span class="muted">Cible</span><strong>{kg(o.cible)}</strong></div>
     </div>
     {#if o.pct != null}
       <div class="barre" role="progressbar" aria-valuenow={o.pct} aria-valuemin="0" aria-valuemax="100" aria-label="Progression">
         <span style={`width: ${o.pct}%`}></span>
       </div>
-      <p class="resume"><strong>{o.pct} %</strong> · {kg(o.perdu)} perdus · encore {kg(o.reste)}</p>
+      <p class="resume"><strong>{o.pct} %</strong> · {o.perdu > 0 ? `${kg(o.perdu)} perdus` : o.perdu < 0 ? `${kg(-o.perdu)} pris depuis le départ` : "même poids qu'au départ"} · encore {kg(o.reste)}</p>
+      <p class="muted petit">La progression suit la <strong>tendance</strong> (moyenne lissée des pesées) : une pesée seule varie de ±1 kg selon l'eau et le sel.</p>
     {/if}
     <p class={`statut ${o.statut}`}>{STATUTS[o.statut]}</p>
     {#if o.dateEstimee && o.statut !== "atteint"}
@@ -102,6 +109,15 @@
         {#if o.attendu != null && o.statut !== "debut"}Poids prévu aujourd'hui : {kg(o.attendu)}.{/if}
       </p>
     {/if}
+    <div class="energie">
+      {#if energie && !energie.manque}
+        <p>🔥 <strong>{energie.phrase}</strong></p>
+        {#if energie.limite}<p class="muted petit">Plancher de sécurité atteint : la perte sera un peu plus lente que prévu.</p>{/if}
+        <p class="muted petit">Estimation d'après ta taille, ton âge, ton activité et ta tendance de poids (±10 %). <a href="/plus#corps">Modifier mon profil</a></p>
+      {:else}
+        <p class="muted">🔥 Pour connaître tes besoins en calories, renseigne ta {energie?.manque?.join(", ") || "taille, ton âge, ton sexe et ton activité"} dans <a href="/plus#corps">Plus → Profil</a>.</p>
+      {/if}
+    </div>
     {#if ajustement}
       <div class="ajustement">
         <p>{ajustement.texte}</p>
@@ -149,6 +165,9 @@
   .barre { height: 12px; border-radius: 6px; background: var(--primary-soft); overflow: hidden; }
   .barre span { display: block; height: 100%; background: var(--primary); border-radius: 6px; }
   .resume { margin: 6px 0; }
+  .petit { font-size: 0.8rem; margin: 2px 0 8px; }
+  .energie { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; }
+  .energie p { margin: 4px 0; }
   .statut { font-weight: 600; margin: 8px 0 4px; }
   .statut.retard { color: var(--warn); }
   .statut.avance, .statut.atteint { color: var(--primary-strong); }

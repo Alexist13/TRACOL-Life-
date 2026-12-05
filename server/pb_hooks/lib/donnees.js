@@ -41,12 +41,23 @@ function poids(owner, auj) {
   return P.resume(mesures, auj);
 }
 
+/** Besoins en calories (lib/energie.js) d'après le profil et la tendance du poids. */
+function energieDe(user, p, prog, auj) {
+  const E = require(`${__hooks}/lib/energie.js`);
+  const profil = { taille: user.getFloat("taille"), annee_naissance: user.getInt("annee_naissance"), sexe: user.getString("sexe"), activite: user.getString("activite") };
+  const kg = p.tendance ?? (p.dernier ? p.dernier.poids : null);
+  const kgSemaine = prog && prog.statut !== "atteint" ? prog.kgSemaine : null;
+  const b = E.besoins(profil, kg, kgSemaine, auj);
+  return { ...b, kgSemaine, phrase: E.phrase(b, kgSemaine) };
+}
+
 /** Objectif : progression et ajustement proposé des portions. */
 function objectif(user, auj) {
   const perso = json(user, "cibles_portions");
   const cibles = N.reglages(perso).cibles;
-  const prog = O.progression(json(user, "objectif_poids"), poids(user.id, auj), auj);
-  return { prog, ajustement: O.ajustement(prog, cibles), cibles, perso };
+  const p = poids(user.id, auj);
+  const prog = O.progression(json(user, "objectif_poids"), p, auj);
+  return { prog, ajustement: O.ajustement(prog, cibles), cibles, perso, energie: energieDe(user, p, prog, auj) };
 }
 
 /** Conseil du jour, avec les bilans des 7 jours précédents (réutilisés par le bilan du matin). */
@@ -83,6 +94,34 @@ function formeDe(owner, auj) {
   return r.lignes.length ? r : undefined;
 }
 
+/**
+ * Avis de l'IA sur la semaine. moteur : « pc » (Ollama, rien ne sort) ou « claude » (en ligne, choisi
+ * par l'utilisateur ; seuls les chiffres de la semaine partent, jamais les photos).
+ */
+function avis(user, auj, moteur) {
+  const A = require(`${__hooks}/lib/avis.js`);
+  const n = P.numJour(auj);
+  const h = historique(user, P.versJour(n - 7), P.versJour(n - 1));
+  const o = objectif(user, auj);
+  const p = poids(user.id, auj);
+  const f = A.faits({ semaine: h.resume, cibles: o.cibles, poids: p, objectif: o.prog, energie: o.energie });
+  let rep;
+  if (moteur === "claude") {
+    const C = require(`${__hooks}/lib/claude.js`);
+    rep = C.discuter(A.requeteClaude(C.modele(), f.texte));
+  } else {
+    const OL = require(`${__hooks}/lib/ollama.js`);
+    if (!OL.disponible()) return { indisponible: true, message: "Le PC est éteint ou Ollama ne répond pas." };
+    rep = OL.discuter(A.requeteOllama(OL.modeleTexte(), f.texte));
+  }
+  const texte = A.nettoyer(rep.texte);
+  const resultat = { texte, nonVerifies: A.nonVerifies(texte, f.nombres), faits: f.texte, moteur, modele: rep.modele, le: new Date().toISOString(), jour: auj };
+  const u = $app.findRecordById("users", user.id);
+  u.set("avis_ia", resultat);
+  $app.save(u);
+  return resultat;
+}
+
 /** Calcule le bilan du matin d'un utilisateur et l'enregistre (un par jour, recalculé si besoin). */
 function bilanDuMatin(user, auj, heure) {
   const B = require(`${__hooks}/lib/bilan.js`);
@@ -112,6 +151,7 @@ function bilanDuMatin(user, auj, heure) {
     maison: avec(() => require(`${__hooks}/lib/maison.js`).resume(require(`${__hooks}/lib/sources.js`).maison())),
     ...agendaDuBilan(user, auj, avec),
     objectif: c ? c.objectif.prog : undefined,
+    energie: c && c.objectif.energie && !c.objectif.energie.manque ? c.objectif.energie : undefined,
     ajustement: c ? c.objectif.ajustement : undefined,
     priorites: avec(() => prioritesDuBilan(user, auj)),
     objectifs: avec(() => {
@@ -288,4 +328,4 @@ function routeBilan(e, recalculer) {
   if (!rec) rec = bilanDuMatin(e.auth, auj, heure);
   return e.json(200, { ...JSON.parse(toString(rec.get("contenu"))), calcule: rec.getString("updated"), envoye: rec.getString("envoye_le") });
 }
-module.exports = { revue, historique, objectifsDe, json, alimentation, bilan, poids, objectif, conseil, maintenant, bilanDuMatin, routeBilan };
+module.exports = { avis, revue, historique, objectifsDe, json, alimentation, bilan, poids, objectif, conseil, maintenant, bilanDuMatin, routeBilan };

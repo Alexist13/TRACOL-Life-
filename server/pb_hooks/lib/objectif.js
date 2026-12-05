@@ -1,8 +1,8 @@
 // Objectif de perte de poids : progression, date estimée et ajustement des portions selon le
 // rythme réellement observé. Fonctions pures, testées par `npm test`.
 //
-// Pas de calcul de calories théoriques (taille, âge, métabolisme…) : on part des portions et on
-// ajuste d'après ce que fait vraiment la balance, ce qui est plus fiable.
+// Les portions s'ajustent d'après ce que fait vraiment la balance. Le repère en calories (taille,
+// âge, activité) est calculé à part, à titre indicatif, dans lib/energie.js.
 
 const RYTHMES = { lent: 0.25, normal: 0.5, rapide: 0.75 }; // kg par semaine
 const MINIMUM = { feculents: 2, gras: 2 }; // on ne descend jamais en dessous (par jour)

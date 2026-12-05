@@ -15,6 +15,10 @@
   let bilanHeure = $state(session.user?.bilan_heure || "07:00");
   let revueOff = $state(session.user?.revue_heure === "aucun");
   let revueHeure = $state(session.user?.revue_heure && session.user.revue_heure !== "aucun" ? session.user.revue_heure : "18:00");
+  let taille = $state(session.user?.taille || "");
+  let annee = $state(session.user?.annee_naissance || "");
+  let sexe = $state(session.user?.sexe || "");
+  let activite = $state(session.user?.activite || "");
   let message = $state("");
   let erreur = $state("");
   let enCours = $state(false);
@@ -39,6 +43,10 @@
         prenom: prenom.trim(),
         bilan_heure: bilanHeure,
         revue_heure: revueOff ? "aucun" : revueHeure,
+        taille: Number(taille) || 0,
+        annee_naissance: Number(annee) || 0,
+        sexe,
+        activite,
       });
       message = "Réglages enregistrés.";
     } catch (e) {
@@ -98,6 +106,32 @@
   <input id="revue" type="time" bind:value={revueHeure} disabled={revueOff} required={!revueOff} />
   <label class="case-revue"><input type="checkbox" bind:checked={revueOff} /> Pas de rappel</label>
 
+  <h3 id="corps">Pour estimer tes besoins en calories</h3>
+  <div class="deux-col">
+    <div>
+      <label for="taille">Taille (cm)</label>
+      <input id="taille" type="number" inputmode="numeric" min="120" max="230" bind:value={taille} placeholder="ex. 180" />
+    </div>
+    <div>
+      <label for="annee">Année de naissance</label>
+      <input id="annee" type="number" inputmode="numeric" min="1920" max="2012" bind:value={annee} placeholder="ex. 1986" />
+    </div>
+  </div>
+  <label for="sexe">Sexe</label>
+  <select id="sexe" bind:value={sexe}>
+    <option value="">—</option>
+    <option value="homme">Homme</option>
+    <option value="femme">Femme</option>
+  </select>
+  <label for="activite">Activité habituelle</label>
+  <select id="activite" bind:value={activite}>
+    <option value="">—</option>
+    <option value="sedentaire">Sédentaire (bureau, peu de marche)</option>
+    <option value="leger">Un peu actif (marche, sport 1 à 3 fois/sem.)</option>
+    <option value="modere">Actif (sport 3 à 5 fois/sem.)</option>
+    <option value="actif">Très actif (sport quasi quotidien, métier physique)</option>
+  </select>
+  <p class="muted petit">Avec ton poids, ça donne une estimation (formule de Mifflin-St Jeor, à ±10 %). La balance reste le vrai juge.</p>
 
   {#if message}<p class="ok" role="status">{message}</p>{/if}
   {#if erreur}<p class="error" role="alert">{erreur}</p>{/if}
@@ -170,5 +204,8 @@
   .fond { justify-content: flex-start; background: var(--card); color: var(--text); border: 1px solid var(--line); font-weight: 600; }
   .fond.actif { border: 2px solid var(--primary); }
   .apercu { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); flex: 0 0 auto; }
+  .deux-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  h3#corps { margin: 20px 0 0; font-size: 1rem; }
+  .petit { font-size: 0.8rem; }
   .case-revue { display: flex; gap: 6px; align-items: center; font-weight: normal; }
 </style>

@@ -264,6 +264,40 @@ routerAdd(
 // ------------------------------------------------------------------ Objectif de poids et conseil du jour
 // Tout est calculé ici, sur le NAS : aucune donnée n'est envoyée à un service extérieur.
 
+// Avis de l'IA sur l'alimentation de la semaine (chiffres calculés par le NAS, commentés par l'IA).
+// GET  /api/tracol/avis → dernier avis enregistré (ou null)
+// POST /api/tracol/avis { aujourdhui, moteur: pc|claude } → nouvel avis
+routerAdd(
+  "GET",
+  "/api/tracol/avis",
+  (e) => {
+    let a = null;
+    try {
+      a = JSON.parse(toString(e.auth.get("avis_ia")) || "null");
+    } catch (_) {
+      a = null;
+    }
+    return e.json(200, { avis: a });
+  },
+  $apis.requireAuth("users"),
+);
+routerAdd(
+  "POST",
+  "/api/tracol/avis",
+  (e) => {
+    const b = e.requestInfo().body || {};
+    const auj = String(b.aujourdhui || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("aujourdhui attendu au format AAAA-MM-JJ.");
+    const moteur = b.moteur === "claude" ? "claude" : "pc";
+    try {
+      return e.json(200, require(`${__hooks}/lib/donnees.js`).avis(e.auth, auj, moteur));
+    } catch (err) {
+      throw new BadRequestError(`Avis de ${moteur === "claude" ? "Claude" : "ton PC"} impossible : ${err.message || err}.`);
+    }
+  },
+  $apis.requireAuth("users"),
+);
+
 // GET /api/tracol/objectif?aujourdhui=AAAA-MM-JJ → { objectif, ajustement, cibles }
 routerAdd(
   "GET",
@@ -273,7 +307,7 @@ routerAdd(
     if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("Paramètre aujourdhui attendu au format AAAA-MM-JJ.");
     const D = require(`${__hooks}/lib/donnees.js`);
     const o = D.objectif(e.auth, auj);
-    return e.json(200, { objectif: o.prog, ajustement: o.ajustement, cibles: o.cibles });
+    return e.json(200, { objectif: o.prog, ajustement: o.ajustement, cibles: o.cibles, energie: o.energie });
   },
   $apis.requireAuth("users"),
 );

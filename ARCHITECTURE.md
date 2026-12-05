@@ -95,8 +95,16 @@ et écrire le résultat.
   estimation des calories sont **calculés par le code** à partir des portions.
 - **Poids** : saisie manuelle en 5 secondes, puis automatique depuis la balance Withings.
   Tendance par moyenne mobile sur 7 jours (le poids d'un jour seul ne veut rien dire).
-- **Plus tard** : photo de l'assiette analysée par une IA, qui propose les portions à valider.
-  Le modèle de données le prévoit (photo jointe au repas, champ `source`).
+- **Photo de l'assiette** : analysée par l'IA du PC (Ollama) ou, au choix, par Claude ; l'IA
+  propose les portions, l'utilisateur valide. **Journal des repas** : tous les repas passés avec
+  leurs photos.
+- **Repère calories** (`lib/energie.js`) : besoin estimé d'après la taille, l'âge, le sexe,
+  l'activité (profil) et la tendance du poids (Mifflin-St Jeor), et cible pour le rythme de perte
+  choisi, avec un plancher de sécurité. Indicatif : les portions restent ajustées par la balance.
+- **Avis de l'IA** (`lib/avis.js`) : le NAS calcule les faits de la semaine (portions, calories
+  estimées, poids, objectif, repère calories) ; l'IA du PC (gpt-oss:20b) ou Claude, au choix,
+  les commente. Chaque nombre cité par l'IA est comparé aux faits ; un nombre inventé est signalé.
+  Vers Claude ne partent que ces chiffres, jamais les photos.
 
 ### 2. Bilan du matin
 

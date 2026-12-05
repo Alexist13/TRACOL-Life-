@@ -7,6 +7,9 @@
   import Compteur from "#lib/Compteur.svelte";
   import ConseilDuJour from "#lib/ConseilDuJour.svelte";
   import PhotosEnAttente from "#lib/PhotosEnAttente.svelte";
+  import AvisIA from "#lib/AvisIA.svelte";
+  import { objectifApi } from "#lib/objectif.js";
+  import { onMount } from "svelte";
 
   const jour = $derived(page.url.searchParams.get("jour") || aujourdhui());
 
@@ -20,6 +23,14 @@
   let charge = $state(false);
   /** @type {any} */
   let poids = $state(null);
+  /** Repère calories (profil + poids) : null si le profil n'est pas rempli. @type {number|null} */
+  let kcalVise = $state(null);
+  onMount(() => {
+    objectifApi.lire().then((r) => {
+      const e = r.energie;
+      kcalVise = e && !e.manque ? e.cible ?? e.entretien : null;
+    }).catch(() => {});
+  });
 
   async function charger(j) {
     erreur = "";
@@ -79,7 +90,7 @@
       <span>score</span>
     </div>
     <div class="infos">
-      <p class="kcal"><strong>≈ {bilan.kcal}</strong> kcal estimées</p>
+      <p class="kcal"><strong>≈ {bilan.kcal}</strong> kcal estimées{#if kcalVise} <span class="muted">/ ~{kcalVise}</span>{/if}</p>
       {#each bilan.ecarts as e (e.texte)}
         <p class="muted">{e.texte}</p>
       {:else}
@@ -137,6 +148,8 @@
     <Compteur libelle="tasse de café" valeur={boissons.cafe?.quantite ?? 0} onchange={(v) => boire("cafe", v)} />
   </div>
 </section>
+
+<AvisIA />
 
 <a class="card poids" href="/alimentation/poids">
   <span>⚖️ <strong>Poids</strong></span>

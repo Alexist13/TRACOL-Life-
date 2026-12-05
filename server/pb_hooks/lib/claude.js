@@ -9,15 +9,15 @@ function configure() {
   return !!$os.getenv("ANTHROPIC_API_KEY");
 }
 
-/** @returns {{ plats: string, confiance: string, portions: Record<string, number>, modele: string }} */
-function analyser(imageBase64) {
+/** Envoie une requête Messages API ; renvoie la réponse JSON ou lève une erreur lisible. */
+function envoyer(corps) {
   if (!configure()) throw new Error("aucune clé Claude n'est enregistrée sur le NAS");
   let rep;
   try {
     rep = $http.send({
       url: "https://api.anthropic.com/v1/messages",
       method: "POST",
-      body: JSON.stringify(V.requeteClaude(modele(), imageBase64)),
+      body: JSON.stringify(corps),
       headers: {
         "content-type": "application/json",
         "x-api-key": $os.getenv("ANTHROPIC_API_KEY"),
@@ -34,7 +34,19 @@ function analyser(imageBase64) {
     const msg = rep.json && rep.json.error ? rep.json.error.message : "";
     throw new Error("Claude a répondu " + rep.statusCode + (msg ? " : " + msg : ""));
   }
-  return { ...V.lireReponse(V.texteClaude(rep.json)), modele: (rep.json && rep.json.model) || modele() };
+  return rep.json;
 }
 
-module.exports = { configure, analyser, modele };
+/** @returns {{ plats: string, confiance: string, portions: Record<string, number>, modele: string }} */
+function analyser(imageBase64) {
+  const json = envoyer(V.requeteClaude(modele(), imageBase64));
+  return { ...V.lireReponse(V.texteClaude(json)), modele: (json && json.model) || modele() };
+}
+
+/** Réponse texte (avis nutrition). @returns {{ texte: string, modele: string }} */
+function discuter(corps) {
+  const json = envoyer(corps);
+  return { texte: V.texteClaude(json), modele: (json && json.model) || corps.model };
+}
+
+module.exports = { configure, analyser, discuter, modele };
