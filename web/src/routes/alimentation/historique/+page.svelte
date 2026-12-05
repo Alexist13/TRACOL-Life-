@@ -129,7 +129,7 @@
       </section>
     {/if}
   </div>
-  <p class="liens"><a href="/plus#portions">Régler mes cibles et kcal par portion</a></p>
+  <p class="liens"><a href="/alimentation/journal">📷 Voir tous mes repas et leurs photos</a> · <a href="/plus#portions">Régler mes cibles et kcal par portion</a></p>
 {:else if !erreur}
   <p class="muted">Chargement…</p>
 {/if}

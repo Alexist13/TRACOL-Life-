@@ -41,6 +41,9 @@ export const repasApi = {
   bilan: (jour) => pb.send(`/api/tracol/nutrition/jour?date=${jour}`, { method: "GET" }),
   duJour: (jour) => pb.collection("meals").getFullList({ filter: pb.filter("jour = {:jour}", { jour }), sort: "created", expand: "plats" }),
   lire: (id) => pb.collection("meals").getOne(id, { expand: "plats" }),
+  /** Journal : les repas du plus récent au plus ancien, par pages. */
+  journal: (page, avecPhoto) =>
+    pb.collection("meals").getList(page, 30, { sort: "-jour,-created", expand: "plats", filter: avecPhoto ? "photo != ''" : "" }),
   creer: (data) => pb.collection("meals").create({ ...data, owner: owner() }),
   modifier: (id, data) => pb.collection("meals").update(id, data),
   supprimer: (id) => pb.collection("meals").delete(id),
@@ -134,6 +137,8 @@ export const photoApi = {
   analyserRepas: (id, moteur) => pb.send(`/api/tracol/repas/${id}/analyser`, { method: "POST", body: { moteur } }),
   etat: () => pb.send("/api/tracol/ia", { method: "GET" }),
   url: (r) => (r.photo ? pb.files.getURL(r, r.photo) : ""),
+  /** Miniature carrée (journal, liste du jour). */
+  miniature: (r) => (r.photo ? pb.files.getURL(r, r.photo, { thumb: "160x160" }) : ""),
 };
 
 export const historiqueApi = {

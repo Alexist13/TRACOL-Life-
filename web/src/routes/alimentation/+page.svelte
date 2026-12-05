@@ -3,7 +3,7 @@
   import { goto } from "$app/navigation";
   import { errMsg } from "#lib/pb.js";
   import { aujourdhui, decaler, libelleJour } from "#lib/jour.js";
-  import { PORTIONS, repasApi, boissonsApi, poidsApi, nomType, nomLieu, resume, fmt, variation } from "#lib/alimentation.js";
+  import { PORTIONS, repasApi, photoApi, boissonsApi, poidsApi, nomType, nomLieu, resume, fmt, variation } from "#lib/alimentation.js";
   import Compteur from "#lib/Compteur.svelte";
   import ConseilDuJour from "#lib/ConseilDuJour.svelte";
   import PhotosEnAttente from "#lib/PhotosEnAttente.svelte";
@@ -113,10 +113,10 @@
   <h2>Repas</h2>
   {#each repas as r (r.id)}
     <a class="card repas" href={`/alimentation/repas?id=${r.id}`}>
-      <div>
+      {#if r.photo}<img class="mini" src={photoApi.miniature(r)} alt="" loading="lazy" width="56" height="56" />{/if}
+      <div class="corps">
         <strong>{nomType(r.type)}</strong>
         {#if r.lieu !== "maison"}<span class="badge">{nomLieu(r.lieu)}</span>{/if}
-        {#if r.photo}<span aria-label="avec photo"> 📷</span>{/if}
         {#if r.analyse_etat === "proposee"}<span class="badge alerte">à valider</span>{:else if r.analyse_etat === "attente"}<span class="badge">analyse en attente</span>{/if}
         {#if r.expand?.plats?.length}<p class="muted">{r.expand.plats.map((d) => d.nom).join(", ")}</p>{/if}
       </div>
@@ -140,14 +140,14 @@
 
 <a class="card poids" href="/alimentation/poids">
   <span>⚖️ <strong>Poids</strong></span>
-  {#if poids?.tendance != null}
-    <span><strong>{fmt(poids.tendance)} kg</strong> <span class="muted">· 7 j : {variation(poids.variation7)}</span></span>
+  {#if poids?.dernier}
+    <span><strong>{fmt(poids.dernier.poids)} kg</strong>{#if poids.tendance != null} <span class="muted">· tendance {fmt(poids.tendance)}</span>{/if}</span>
   {:else}
     <span class="muted">Noter mon poids ›</span>
   {/if}
 </a>
 
-<p class="liens"><a href="/alimentation/historique">Comment j'ai mangé (semaine, mois)</a> · <a href="/alimentation/plats">Mes plats enregistrés</a></p>
+<p class="liens"><a href="/alimentation/journal">📷 Journal des repas (photos)</a> · <a href="/alimentation/historique">Comment j'ai mangé (semaine, mois)</a> · <a href="/alimentation/plats">Mes plats enregistrés</a></p>
 
 <style>
   .entete { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
@@ -184,6 +184,8 @@
 
   .repas { display: flex; justify-content: space-between; align-items: center; gap: 12px; color: inherit; text-decoration: none; margin-bottom: 10px; }
   .repas p { margin: 2px 0 0; }
+  .repas .corps { flex: 1; min-width: 0; }
+  .mini { width: 56px; height: 56px; border-radius: 8px; object-fit: cover; flex: 0 0 auto; }
   .portions { white-space: nowrap; font-variant-numeric: tabular-nums; }
   .badge.alerte { background: var(--danger); color: #fff; }
   .badge { font-size: 0.75rem; background: var(--primary-soft); color: var(--primary-strong); border-radius: 8px; padding: 2px 6px; margin-left: 6px; }
