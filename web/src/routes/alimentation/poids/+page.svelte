@@ -1,7 +1,7 @@
 <script>
   import { onMount } from "svelte";
   import { errMsg } from "#lib/pb.js";
-  import { aujourdhui } from "#lib/jour.js";
+  import { aujourdhui, libelleJour } from "#lib/jour.js";
   import { poidsApi, santeApi, variation, fmt } from "#lib/alimentation.js";
   import CourbePoids from "#lib/CourbePoids.svelte";
 
@@ -80,8 +80,8 @@
 {#if res?.tendance != null || res?.dernier}
   <section class="card">
     <div class="chiffres">
-      <div><span class="muted">Tendance</span><strong>{res.tendance != null ? `${fmt(res.tendance)} kg` : "–"}</strong></div>
-      <div><span class="muted">7 jours</span><strong>{variation(res.variation7)}</strong></div>
+      <div><span class="muted">Pesée</span><strong>{res.dernier ? `${fmt(res.dernier.poids)} kg` : "–"}</strong>{#if res.dernier && res.dernier.jour !== auj}<span class="muted petit">{libelleJour(res.dernier.jour)}</span>{/if}</div>
+      <div><span class="muted">Tendance</span><strong>{res.tendance != null ? `${fmt(res.tendance)} kg` : "–"}</strong><span class="muted petit">{variation(res.variation7)} / 7 j</span></div>
       <div><span class="muted">Par semaine</span><strong>{variation(res.rythme)}</strong></div>
     </div>
     <div class="periodes" role="radiogroup" aria-label="Période">
@@ -120,6 +120,7 @@
   .chiffres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; margin-bottom: 12px; }
   .chiffres div { display: flex; flex-direction: column; }
   .chiffres strong { font-size: 1.05rem; }
+  .chiffres .petit { margin: 0; }
   .periodes { display: flex; gap: 6px; margin-bottom: 8px; }
   .periodes button { flex: 1; min-height: 36px; padding: 4px; background: var(--card); color: var(--text); border: 1px solid var(--line); }
   .periodes button.actif { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }

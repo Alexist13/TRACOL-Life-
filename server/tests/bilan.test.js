@@ -27,7 +27,7 @@ test("bilan complet : toutes les sections, dans l'ordre des horizons", () => {
   assert.deepEqual(s.agenda.lignes, ["10 h 30 · Dentiste"]);
   assert.deepEqual(s.taches.lignes, ["Payer la cantine", "⚠️ Rappeler le garage (en retard)"]);
   assert.equal(s.hier.lignes[0], "Score d'équilibre : 72/100 · environ 1850 kcal (3 repas).");
-  assert.equal(s.poids.lignes[0], "Tendance : 81,4 kg (−0,4 kg en 7 jours).");
+  assert.deepEqual(s.poids.lignes, ["Dernière pesée : 81,2 kg (ce matin).", "Tendance : 81,4 kg (−0,4 kg en 7 jours)."]);
   assert.equal(s.semaine.lignes[0], "2 jours notés sur 7, score moyen 75/100.");
   assert.equal(s.prochainsJours.lignes[0], "dimanche 6 décembre · Anniversaire de Lan");
   assert.equal(s.objectif.lignes[2], "Arrivée estimée : jeudi 18 mars 2027.");
@@ -37,7 +37,7 @@ test("bilan complet : toutes les sections, dans l'ordre des horizons", () => {
 test("notification : 4 lignes au plus, les plus utiles d'abord", () => {
   const n = B.bilanDuMatin(complet).notification;
   assert.equal(n.titre, "Bilan du jour");
-  assert.deepEqual(n.texte.split("\n"), ["☀️ 3 à 11 °C", "1 rendez-vous et 2 tâches aujourd'hui.", "Hier : 72/100 (légumes : 3/6).", "Poids : 81,4 kg (−0,4 sur 7 j)."]);
+  assert.deepEqual(n.texte.split("\n"), ["☀️ 3 à 11 °C", "1 rendez-vous et 2 tâches aujourd'hui.", "Hier : 72/100 (légumes : 3/6).", "Poids : 81,2 kg · tendance 81,4 (−0,4 sur 7 j)."]);
 });
 
 test("bilan sans aucune donnée : il part quand même", () => {
@@ -59,7 +59,7 @@ test("source en panne (null) : section marquée indisponible", () => {
 test("pesée ancienne : rappel de se peser", () => {
   const b = B.bilanDuMatin({ jour: "2026-12-04", poids: { dernier: { jour: "2026-11-28", poids: 82 }, tendance: 82, variation7: null } });
   const p = b.sections.find((s) => s.cle === "poids");
-  assert.deepEqual(p.lignes, ["Tendance : 82 kg.", "Dernière pesée il y a 6 jours : pèse-toi ce matin, à jeun."]);
+  assert.deepEqual(p.lignes, ["Dernière pesée : 82 kg (le samedi 28 novembre).", "Tendance : 82 kg.", "C'était il y a 6 jours : pèse-toi ce matin, à jeun."]);
 });
 
 test("heure d'envoi : 07:00 par défaut, réglable", () => {

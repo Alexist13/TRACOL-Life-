@@ -53,8 +53,8 @@
     <span class="tronque">{objectif ? objectif.titre : "Objectif"}</span>
   </a>
   <a class="case" href="/alimentation/poids">
-    <strong class="chiffre gros">{poids?.tendance != null ? fmt(poids.tendance) : "–"}</strong>
-    {#if poids?.variation7 != null}<span class="evo" class:baisse={poids.variation7 < 0}>{poids.variation7 > 0 ? "+" : "−"}{fmt(Math.abs(poids.variation7))} kg / 7 j</span>{/if}
+    <strong class="chiffre gros">{poids?.dernier ? fmt(poids.dernier.poids) : "–"}</strong>
+    {#if poids?.tendance != null}<span>tendance {fmt(poids.tendance)}</span>{/if}
     <span>Poids</span>
   </a>
 </div>
@@ -93,8 +93,6 @@
   .ligne-case strong { font-size: 1.1rem; font-weight: 600; }
   .tronque { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .gros { font-size: 1.5rem; font-weight: 600; }
-  .case .evo { color: var(--warn); font-size: 0.75rem; }
-  .case .evo.baisse { color: var(--primary-strong); }
   .priorite { display: flex; gap: 12px; color: var(--text); text-decoration: none; }
   .priorite i { width: 6px; border-radius: 3px; background: var(--primary); flex: 0 0 auto; }
   .priorite small { display: block; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }

@@ -47,13 +47,20 @@ function sectionPoids(poids, jour) {
     return { cle: "poids", horizon: "aujourdhui", titre: "Poids", etat: "vide", lignes: ["Pas encore de pesée : note ton poids ce matin."] };
   }
   const lignes = [];
-  const t = poids.tendance ?? poids.dernier.poids;
-  let l = `Tendance : ${fr(Math.round(t * 10) / 10)} kg`;
-  if (poids.variation7 != null) l += ` (${signe(Math.round(poids.variation7 * 10) / 10)} kg en 7 jours)`;
-  lignes.push(l + ".");
+  const r1 = (x) => fr(Math.round(x * 10) / 10);
   const depuis = ecartJours(jour, poids.dernier.jour);
-  if (depuis >= 3) lignes.push(`Dernière pesée il y a ${depuis} jours : pèse-toi ce matin, à jeun.`);
-  return { cle: "poids", horizon: "aujourdhui", titre: "Poids", etat: "ok", lignes, court: `Poids : ${fr(Math.round(t * 10) / 10)} kg${poids.variation7 != null ? ` (${signe(Math.round(poids.variation7 * 10) / 10)} sur 7 j)` : ""}.` };
+  const quand = depuis <= 0 ? "ce matin" : depuis === 1 ? "hier" : `le ${dateLongue(poids.dernier.jour)}`;
+  lignes.push(`Dernière pesée : ${r1(poids.dernier.poids)} kg (${quand}).`);
+  let l = "";
+  if (poids.tendance != null) {
+    l = `Tendance : ${r1(poids.tendance)} kg`;
+    if (poids.variation7 != null) l += ` (${signe(Math.round(poids.variation7 * 10) / 10)} kg en 7 jours)`;
+    lignes.push(l + ".");
+  }
+  if (depuis >= 3) lignes.push(`C'était il y a ${depuis} jours : pèse-toi ce matin, à jeun.`);
+  const evo = poids.variation7 != null ? ` (${signe(Math.round(poids.variation7 * 10) / 10)} sur 7 j)` : "";
+  const court = `Poids : ${r1(poids.dernier.poids)} kg${poids.tendance != null ? ` · tendance ${r1(poids.tendance)}${evo}` : ""}.`;
+  return { cle: "poids", horizon: "aujourdhui", titre: "Poids", etat: "ok", lignes, court };
 }
 
 /** Section « Conseil du jour » (lib/conseil.js). */
