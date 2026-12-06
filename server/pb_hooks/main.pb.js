@@ -883,3 +883,162 @@ routerAdd(
   },
   $apis.requireAuth("users"),
 );
+
+// ------------------------------------------------------------------ Finances
+// Relevés importés depuis le site de la banque (CSV / OFX) : rien ne passe par un tiers.
+
+// GET /api/tracol/finances?aujourdhui=AAAA-MM-JJ&mois=AAAA-MM → comptes, budget, projection…
+routerAdd(
+  "GET",
+  "/api/tracol/finances",
+  (e) => {
+    const q = e.request.url.query();
+    const auj = String(q.get("aujourdhui") || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("Paramètre aujourdhui attendu au format AAAA-MM-JJ.");
+    const mois = /^\d{4}-\d{2}$/.test(String(q.get("mois") || "")) ? String(q.get("mois")) : auj.slice(0, 7);
+    const user = $app.findRecordById("users", e.auth.id);
+    return e.json(200, require(`${__hooks}/lib/finances_donnees.js`).resume(user, auj, mois));
+  },
+  $apis.requireAuth("users"),
+);
+
+// POST /api/tracol/finances/import { compte, contenu } → aperçu ; { …, confirmer: true } → importe.
+routerAdd(
+  "POST",
+  "/api/tracol/finances/import",
+  (e) => {
+    const B = require(`${__hooks}/lib/banque_import.js`);
+    const C = require(`${__hooks}/lib/categories.js`);
+    const FD = require(`${__hooks}/lib/finances_donnees.js`);
+    const b = e.requestInfo().body || {};
+    const owner = e.auth.id;
+    let compte;
+    try {
+      compte = $app.findRecordById("fin_comptes", String(b.compte || ""));
+    } catch (_) {
+      throw new BadRequestError("Choisis d'abord le compte.");
+    }
+    if (compte.getString("owner") !== owner) throw new ForbiddenError("Ce compte n'est pas à toi.");
+    const lu = B.lire(String(b.contenu || ""));
+    if (lu.erreur) throw new BadRequestError(lu.erreur);
+    const deja = $app.findRecordsByFilter("fin_operations", "compte = {:c} && ext_id != ''", "", 0, 0, { c: compte.id }).map((r) => r.getString("ext_id"));
+    const ap = B.apercu(lu.operations, deja);
+    if (!b.confirmer) return e.json(200, { ...ap, format: lu.format, ignorees: lu.ignorees || 0, solde: lu.solde ?? null });
+
+    const regles = FD.reglesDe(owner);
+    const dejaLa = new Set(deja);
+    let crees = 0;
+    $app.runInTransaction((tx) => {
+      const col = tx.findCollectionByNameOrId("fin_operations");
+      for (const o of lu.operations) {
+        if (dejaLa.has(o.ext_id)) continue;
+        dejaLa.add(o.ext_id);
+        const r = new Record(col);
+        r.set("owner", owner);
+        r.set("compte", compte.id);
+        r.set("date", o.date);
+        r.set("libelle", o.libelle);
+        r.set("brut", o.brut);
+        r.set("montant", o.montant);
+        r.set("categorie", C.categoriser(o, regles));
+        r.set("ext_id", o.ext_id);
+        r.set("source", "import");
+        tx.save(r);
+        crees++;
+      }
+    });
+    return e.json(200, { importees: crees, doublons: lu.operations.length - crees });
+  },
+  $apis.requireAuth("users"),
+);
+
+// POST /api/tracol/finances/categoriser { operation, categorie, toujours? }
+// « toujours » : crée une règle sur le début du libellé et reclasse les opérations semblables.
+routerAdd(
+  "POST",
+  "/api/tracol/finances/categoriser",
+  (e) => {
+    const C = require(`${__hooks}/lib/categories.js`);
+    const b = e.requestInfo().body || {};
+    if (!C.PAR_CLE[b.categorie]) throw new BadRequestError("Catégorie inconnue.");
+    const op = $app.findRecordById("fin_operations", String(b.operation || ""));
+    if (op.getString("owner") !== e.auth.id) throw new ForbiddenError("Cette opération n'est pas à toi.");
+    op.set("categorie", b.categorie);
+    $app.save(op);
+    let autres = 0;
+    if (b.toujours) {
+      const motif = C.motifDe(op.getString("libelle"));
+      if (motif.length >= 3) {
+        const col = $app.findCollectionByNameOrId("fin_regles");
+        let r;
+        try {
+          r = $app.findFirstRecordByFilter("fin_regles", "owner = {:o} && motif = {:m}", { o: e.auth.id, m: motif });
+        } catch (_) {
+          r = new Record(col);
+          r.set("owner", e.auth.id);
+          r.set("motif", motif);
+        }
+        r.set("categorie", b.categorie);
+        $app.save(r);
+        for (const x of $app.findRecordsByFilter("fin_operations", "owner = {:o} && id != {:id}", "", 0, 0, { o: e.auth.id, id: op.id })) {
+          if (x.getString("categorie") === b.categorie) continue;
+          if (C.normaliser(x.getString("libelle") + " " + x.getString("brut")).includes(motif)) {
+            x.set("categorie", b.categorie);
+            $app.save(x);
+            autres++;
+          }
+        }
+        return e.json(200, { motif, autres });
+      }
+    }
+    return e.json(200, { autres });
+  },
+  $apis.requireAuth("users"),
+);
+
+// POST /api/tracol/finances/budget { budget: { categorie: montant mensuel } }
+routerAdd(
+  "POST",
+  "/api/tracol/finances/budget",
+  (e) => {
+    const C = require(`${__hooks}/lib/categories.js`);
+    const b = (e.requestInfo().body || {}).budget || {};
+    const propre = {};
+    for (const [k, v] of Object.entries(b)) {
+      const n = Math.round(Number(v));
+      if (C.PAR_CLE[k] && C.PAR_CLE[k].groupe !== "revenus" && k !== "transfert" && n > 0 && n < 1000000) propre[k] = n;
+    }
+    const user = $app.findRecordById("users", e.auth.id);
+    user.set("budget", propre);
+    $app.save(user);
+    return e.json(200, { budget: propre });
+  },
+  $apis.requireAuth("users"),
+);
+
+// POST /api/tracol/finances/simulation { revenus, credits, apport, taux, duree, assurance, neuf, prix }
+// → calcul (et réglages gardés pour la prochaine fois). GET → derniers réglages.
+routerAdd(
+  "GET",
+  "/api/tracol/finances/simulation",
+  (e) => e.json(200, { reglages: require(`${__hooks}/lib/finances_donnees.js`).json($app.findRecordById("users", e.auth.id), "simulation_pret") }),
+  $apis.requireAuth("users"),
+);
+routerAdd(
+  "POST",
+  "/api/tracol/finances/simulation",
+  (e) => {
+    const F = require(`${__hooks}/lib/finances.js`);
+    const b = e.requestInfo().body || {};
+    const num = (v, min, max) => Math.min(max, Math.max(min, Number(v) || 0));
+    const s = {
+      revenus: num(b.revenus, 0, 100000), credits: num(b.credits, 0, 50000), apport: num(b.apport, 0, 10000000),
+      taux: num(b.taux, 0, 20), duree: num(b.duree, 5, 30) || 25, assurance: num(b.assurance, 0, 2), neuf: !!b.neuf, prix: num(b.prix, 0, 10000000),
+    };
+    const user = $app.findRecordById("users", e.auth.id);
+    user.set("simulation_pret", s);
+    $app.save(user);
+    return e.json(200, { reglages: s, resultat: F.simulationPret(s) });
+  },
+  $apis.requireAuth("users"),
+);

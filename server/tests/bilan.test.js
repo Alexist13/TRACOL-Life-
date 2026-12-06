@@ -83,3 +83,11 @@ test("priorités de la semaine : section et première priorité ouverte dans la 
   assert.deepEqual(b.sections.find((s) => s.cle === "priorites").lignes, ["✓ Simuler le prêt", "Courir 3 fois"]);
   assert.equal(b.notification.texte.split("\n")[0], "🎯 Courir 3 fois");
 });
+
+test("finances : section et alerte dans la notification", () => {
+  const b = B.bilanDuMatin({ jour: "2026-12-04", finances: { lignes: ["Comptes courants : 1 200 €.", "⚠️ Solde prévu négatif vers le 27/12 (−36 €)."], court: "⚠️ Solde prévu négatif vers le 27/12 (−36 €)." } });
+  const f = b.sections.find((s) => s.cle === "finances");
+  assert.equal(f.etat, "alerte");
+  assert.ok(b.notification.texte.includes("Solde prévu négatif"));
+  assert.equal(B.bilanDuMatin({ jour: "2026-12-04" }).sections.find((s) => s.cle === "finances"), undefined);
+});

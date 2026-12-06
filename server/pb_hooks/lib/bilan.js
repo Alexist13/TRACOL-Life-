@@ -168,6 +168,7 @@ function bilanDuMatin(d) {
     sectionPoids(d.poids, jour),
     sectionConseil(d.conseil),
     sectionSemaine(d.semaine),
+    sectionFinances(d.finances),
     sectionListe("prochainsJours", "7 prochains jours", "court", d.prochainsJours, "Rien de prévu cette semaine.", (e) => `${dateLongue(e.jour)}${heureDe(e.debut) ? " " + heureDe(e.debut) : ""} · ${e.titre}`),
     sectionObjectif(d.objectif, d.ajustement),
     sectionObjectifs(d.objectifs),
@@ -182,6 +183,7 @@ function bilanDuMatin(d) {
   const taches = parCle.taches && parCle.taches.etat === "ok" ? parCle.taches.nombre : 0;
   if (agenda || taches) ajouter([agenda && `${agenda} rendez-vous`, taches && `${taches} tâche${taches > 1 ? "s" : ""}`].filter(Boolean).join(" et ") + " aujourd'hui.");
   if (parCle.maison && parCle.maison.court) ajouter(parCle.maison.court);
+  if (parCle.finances && parCle.finances.court) ajouter(parCle.finances.court);
   const prio = parCle.priorites && parCle.priorites.etat === "ok" ? parCle.priorites.lignes.find((l) => !l.startsWith("✓")) : null;
   if (prio) ajouter(`🎯 ${prio}`);
   ajouter(parCle.forme && parCle.forme.court);
@@ -198,6 +200,13 @@ function bilanDuMatin(d) {
     sections,
     notification: { titre: "Bilan du jour", texte: lignesNotif.join("\n") },
   };
+}
+
+/** Finances : soldes, budget du mois, échéances de la semaine, alerte si le solde prévu passe sous zéro. */
+function sectionFinances(f) {
+  if (f === undefined) return null;
+  if (f === null) return { cle: "finances", horizon: "court", titre: "Finances", etat: "indisponible", lignes: [] };
+  return { cle: "finances", horizon: "court", titre: "Finances", etat: f.court ? "alerte" : "ok", lignes: f.lignes, court: f.court };
 }
 
 /** Sommeil et pas (Withings / Apple Santé). Omise s'il n'y a rien. */

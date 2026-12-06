@@ -1,6 +1,6 @@
 <script>
   // Icônes de la barre de navigation (traits simples, couleur héritée).
-  /** @type {{ nom: "aujourdhui"|"alimentation"|"objectifs"|"taches"|"plus" }} */
+  /** @type {{ nom: "aujourdhui"|"alimentation"|"objectifs"|"taches"|"finances"|"plus" }} */
   let { nom } = $props();
 </script>
 
@@ -13,6 +13,8 @@
     <circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" />
   {:else if nom === "taches"}
     <path d="M9 11l3 3 8-8" /><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+  {:else if nom === "finances"}
+    <rect x="2" y="6" width="20" height="14" rx="3" /><path d="M2 10h20M16 15h2" /><path d="M6 6V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v1" />
   {:else}
     <circle cx="5" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="19" cy="12" r="1.5" />
   {/if}

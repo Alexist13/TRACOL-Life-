@@ -15,9 +15,10 @@
 
   const onglets = [
     { href: "/aujourdhui", nom: "aujourdhui", label: "Aujourd'hui" },
-    { href: "/alimentation", nom: "alimentation", label: "Alimentation" },
+    { href: "/alimentation", nom: "alimentation", label: "Alimentation", court: "Repas" },
     { href: "/objectifs", nom: "objectifs", label: "Objectifs" },
     { href: "/taches", nom: "taches", label: "Tâches" },
+    { href: "/finances", nom: "finances", label: "Finances" },
     { href: "/plus", nom: "plus", label: "Plus" },
   ];
 
@@ -53,7 +54,7 @@
       {#each onglets as o (o.href)}
         <a href={o.href} class:actif={actif(o.href)} aria-current={actif(o.href) ? "page" : undefined}>
           <Icone nom={o.nom} />
-          <span>{o.label}</span>
+          <span class="long">{o.label}</span><span class="court">{o.court || o.label}</span>
         </a>
       {/each}
     </nav>
@@ -99,6 +100,8 @@
     font-weight: 600;
   }
   nav a.actif { color: var(--primary-strong); }
+  nav .long { display: none; }
+  nav span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* iPad paysage et PC : barre latérale */
   @media (min-width: 900px) {
@@ -126,6 +129,8 @@
       font-size: 1rem;
     }
     nav a.actif { background: var(--primary-soft); }
+    nav .long { display: inline; }
+    nav .court { display: none; }
     main { max-width: 760px; padding: 32px 24px; }
   }
 </style>

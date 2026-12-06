@@ -135,9 +135,29 @@ Import unique des tâches ClickUp, puis abandon de ClickUp.
 - Météo : Open-Meteo (gratuit, sans clé), prévisions pour Aix-en-Provence, plus la position du téléphone arrondie à ~5 km si le réglage est activé.
 - Maison : état des services du NAS (n8n, Plex, Zigbee2MQTT…), conso du PC (lue depuis n8n).
 
+### 6. Finances
+
+Tout reste sur le NAS : pas d'agrégateur bancaire, les relevés sont **téléchargés sur le site de
+la banque** (CSV ou OFX) puis importés dans l'appli.
+
+- Comptes : courant, espèces, épargne, placement, crédit ; option « commun » (foyer). Le solde est
+  donné à une date de référence (`solde_initial` au soir de `date_solde`) ; les opérations
+  postérieures s'y ajoutent.
+- Import (`lib/banque_import.js`) : détection automatique Boursorama, Revolut, N26, Wise, format
+  générique (date / libellé / montant ou débit / crédit) et OFX. Chaque opération a un `ext_id`
+  stable : réimporter un relevé qui recouvre le précédent n'ajoute pas de doublons.
+- Classement (`lib/categories.js`) : mots-clés intégrés, puis règles de l'utilisateur (« toujours
+  ranger X ici », `fin_regles`) qui passent avant et reclassent l'existant.
+- Calculs (`lib/finances.js`, testés) : budget du mois par enveloppe, budget proposé d'après les
+  mois complets, opérations récurrentes repérées, projection du solde sur 12 mois (échéances +
+  dépenses courantes moyennes ; provisoirement les récurrentes tant qu'aucune échéance n'est
+  saisie), patrimoine net, simulateur de prêt immobilier (règle des 35 %, frais de notaire).
+- Bilan du matin : soldes, budget du mois, échéances de la semaine, alerte si le solde prévu
+  passe sous zéro.
+
 ### Plus tard
 
-Finances, santé et sport, IA (photo de l'assiette, commentaires du bilan), IA locale pour les
+Santé et sport, IA (photo de l'assiette, commentaires du bilan), IA locale pour les
 données sensibles, ouverture au foyer (plusieurs utilisateurs).
 
 ## Modèle de données (première version)
@@ -154,6 +174,8 @@ limitent chaque enregistrement à son propriétaire.
 | `weights` | date, poids, source (`manuel`, `withings`) |
 | `goals` | titre, horizon (`court`, `moyen`, `long`), type (`chiffre`, `etapes`), départ, cible, échéance, état |
 | `projects` / `tasks` | projet, titre, échéance, priorité, état, lien vers un objectif, source (`clickup` pour l'import) |
+| `fin_comptes` / `fin_operations` | comptes (type, solde de référence, commun) ; opérations importées ou saisies (date, libellé, montant, catégorie, `ext_id`) |
+| `fin_echeances` / `fin_regles` | revenus et charges fixes pour la projection ; règles de classement de l'utilisateur |
 | `briefings` | jour, contenu calculé (JSON), date d'envoi : l'historique des bilans |
 
 ## Cycle de mise à jour

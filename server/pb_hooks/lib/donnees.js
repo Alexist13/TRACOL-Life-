@@ -144,6 +144,7 @@ function bilanDuMatin(user, auj, heure) {
     hier,
     poids: avec(() => poids(user.id, auj)),
     forme: avec(() => formeDe(user.id, auj)),
+    finances: avec(() => require(`${__hooks}/lib/finances_donnees.js`).pourBilan(user, auj)),
     conseil: c ? c.conseil : null,
     semaine: c ? c.semaine : null,
     meteo: avec(() => require(`${__hooks}/lib/sources.js`).meteo(auj, user)),
