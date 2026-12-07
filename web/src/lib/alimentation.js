@@ -146,3 +146,9 @@ export const historiqueApi = {
   reglages: (cibles, kcal) => pb.send("/api/tracol/reglages/portions", { method: "POST", body: kcal ? { cibles, kcal } : { cibles } }),
   defaut: () => pb.send("/api/tracol/reglages/portions", { method: "POST", body: { defaut: true } }),
 };
+
+/** IA locale (Ollama sur le PC) : état pour l'indicateur, et lancement à distance. */
+export const iaLocaleApi = {
+  etat: () => pb.send("/api/tracol/ia/locale", { method: "GET" }),
+  lancer: () => pb.send("/api/tracol/ia/locale/lancer", { method: "POST" }),
+};

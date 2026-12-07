@@ -498,6 +498,11 @@ cronAdd("bilan_du_matin", "*/5 * * * *", () => {
 // GET /api/tracol/ia → { pc: { configure, disponible, modele }, claude: { configure, modele }, preference }
 routerAdd("GET", "/api/tracol/ia", (e) => e.json(200, require(`${__hooks}/lib/photos.js`).etat(e.auth)), $apis.requireAuth("users"));
 
+// GET /api/tracol/ia/locale → { etat: pret|arrete|injoignable|desactive, lanceur }
+// POST /api/tracol/ia/locale/lancer → demande au PC de démarrer Ollama → { ok, message }
+routerAdd("GET", "/api/tracol/ia/locale", (e) => e.json(200, require(`${__hooks}/lib/ollama.js`).etat()), $apis.requireAuth("users"));
+routerAdd("POST", "/api/tracol/ia/locale/lancer", (e) => e.json(200, require(`${__hooks}/lib/ollama.js`).lancer()), $apis.requireAuth("users"));
+
 // POST /api/tracol/photo/analyser { image: JPEG en base64, moteur?: auto|pc|claude }
 //   → { proposition } ou { attente, choix?, message }
 routerAdd(

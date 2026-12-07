@@ -1,4 +1,5 @@
 <script>
+  import EtatIA from "#lib/EtatIA.svelte";
   import { onMount } from "svelte";
   import { pb, errMsg } from "#lib/pb.js";
   import { session } from "#lib/session.svelte.js";
@@ -41,10 +42,8 @@
 <section class="card">
   <h2>📷 Analyse des photos de repas</h2>
   {#if ia}
-    <p class="muted petit">
-      PC (Ollama, {ia.pc.modele}) : {ia.pc.disponible ? "✅ allumé" : "⏸️ éteint ou Ollama arrêté"} ·
-      Claude : {ia.claude.configure ? "✅ clé enregistrée" : "pas encore de clé"}
-    </p>
+    <EtatIA detail />
+    <p class="muted petit">Modèle photo du PC : {ia.pc.modele} · Claude : {ia.claude.configure ? "✅ clé enregistrée" : "pas encore de clé"}</p>
   {/if}
   <div class="choix" role="radiogroup" aria-label="Analyse des photos">
     {#each CHOIX as c (c.cle)}

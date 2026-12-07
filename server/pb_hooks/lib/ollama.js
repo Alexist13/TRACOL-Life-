@@ -23,6 +23,48 @@ function disponible() {
   }
 }
 
+// Lanceur installé sur le PC (deploy/pc/lanceur-ollama.ps1) : même machine qu'Ollama, port 11435.
+// Réglable par LANCEUR_URL (« aucun » = désactivé).
+const urlLanceur = () => {
+  const v = $os.getenv("LANCEUR_URL");
+  if (v) return v === "aucun" ? "" : v.replace(/\/$/, "");
+  const m = /^(https?:\/\/[^/:]+)/.exec(url());
+  return m ? m[1] + ":11435" : "";
+};
+
+/**
+ * État de l'IA locale, pour l'indicateur :
+ *  « pret » : Ollama répond ; « arrete » : le PC répond (lanceur) mais pas Ollama ;
+ *  « injoignable » : PC éteint, en veille ou lanceur pas installé ; « desactive ».
+ */
+function etat() {
+  if (!configure()) return { etat: "desactive", lanceur: false };
+  if (disponible()) return { etat: "pret", lanceur: !!urlLanceur() };
+  if (urlLanceur()) {
+    try {
+      if ($http.send({ url: urlLanceur() + "/etat", method: "GET", timeout: 3 }).statusCode === 200) return { etat: "arrete", lanceur: true };
+    } catch (_) {}
+  }
+  return { etat: "injoignable", lanceur: !!urlLanceur() };
+}
+
+/** Demande au lanceur du PC de démarrer Ollama. @returns {{ ok: boolean, message: string }} */
+function lancer() {
+  if (!configure()) return { ok: false, message: "IA locale désactivée." };
+  if (disponible()) return { ok: true, message: "Ollama tournait déjà." };
+  if (!urlLanceur()) return { ok: false, message: "Lanceur désactivé." };
+  let rep;
+  try {
+    rep = $http.send({ url: urlLanceur() + "/lancer", method: "POST", body: "", timeout: 75 });
+  } catch (_) {
+    return { ok: false, message: "Le PC ne répond pas : éteint, en veille, ou lanceur pas installé." };
+  }
+  if (rep.statusCode === 403) return { ok: false, message: "Le PC refuse la demande (adresse du NAS non autorisée)." };
+  const r = rep.json || {};
+  if (r.ok && disponible()) return { ok: true, message: "Ollama est lancé." };
+  return { ok: false, message: r.message || "Ollama n'a pas démarré." };
+}
+
 /**
  * Analyse une photo (JPEG en base64). Lève une erreur lisible en cas d'échec.
  * @returns {{ plats: string, confiance: string, portions: Record<string, number>, modele: string }}
@@ -75,4 +117,4 @@ function photoDuRepas(rec) {
   }
 }
 
-module.exports = { configure, disponible, analyser, discuter, photoDuRepas, modele, modeleTexte };
+module.exports = { configure, disponible, etat, lancer, analyser, discuter, photoDuRepas, modele, modeleTexte };

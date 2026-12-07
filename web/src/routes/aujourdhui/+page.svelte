@@ -1,4 +1,5 @@
 <script>
+  import EtatIA from "#lib/EtatIA.svelte";
   import { prenom } from "#lib/session.svelte.js";
   import BilanDuMatin from "#lib/BilanDuMatin.svelte";
   import ConseilDuJour from "#lib/ConseilDuJour.svelte";
@@ -17,6 +18,8 @@
   <p class="muted date">{date}</p>
   <h1>{salut}{prenom() ? ` ${prenom()}` : ""}</h1>
 </header>
+
+<EtatIA />
 
 <Indicateurs />
 <PhotosEnAttente />
