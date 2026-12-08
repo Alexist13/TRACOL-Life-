@@ -33,7 +33,8 @@ routerAdd(
     } catch (_) {
       perso = null;
     }
-    return e.json(200, { jour, ...bilanJour(repas, boissons, perso) });
+    const R = require(`${__hooks}/lib/nutrition.js`).reglages(perso);
+    return e.json(200, { jour, ...bilanJour(repas, boissons, perso), kcalParPortion: R.kcal, coefGrasExterieur: R.coefGrasExterieur });
   },
   $apis.requireAuth("users"),
 );
@@ -503,6 +504,21 @@ routerAdd("GET", "/api/tracol/ia", (e) => e.json(200, require(`${__hooks}/lib/ph
 routerAdd("GET", "/api/tracol/ia/locale", (e) => e.json(200, require(`${__hooks}/lib/ollama.js`).etat()), $apis.requireAuth("users"));
 routerAdd("POST", "/api/tracol/ia/locale/lancer", (e) => e.json(200, require(`${__hooks}/lib/ollama.js`).lancer()), $apis.requireAuth("users"));
 
+// POST /api/tracol/repas/estimer { description, moteur?: auto|pc|claude }
+//   → { proposition: { portions, confiance, … } } ou { attente, choix?, message }
+routerAdd(
+  "POST",
+  "/api/tracol/repas/estimer",
+  (e) => {
+    const b = e.requestInfo().body || {};
+    const description = require(`${__hooks}/lib/vision.js`).nettoyerDescription(b.description);
+    if (description.length < 3) throw new BadRequestError("Décris le repas en quelques mots.");
+    const moteur = ["pc", "claude"].includes(b.moteur) ? b.moteur : "auto";
+    return e.json(200, require(`${__hooks}/lib/photos.js`).estimer(e.auth, description, moteur));
+  },
+  $apis.requireAuth("users"),
+);
+
 // POST /api/tracol/photo/analyser { image: JPEG en base64, moteur?: auto|pc|claude }
 //   → { proposition } ou { attente, choix?, message }
 routerAdd(
@@ -527,10 +543,16 @@ routerAdd(
     const O = require(`${__hooks}/lib/ollama.js`);
     const rec = $app.findRecordById("meals", e.request.pathValue("id"));
     if (rec.getString("owner") !== e.auth.id) throw new ForbiddenError("Ce repas n'est pas à toi.");
-    if (!rec.getString("photo")) throw new BadRequestError("Ce repas n'a pas de photo.");
+    const V = require(`${__hooks}/lib/vision.js`);
+    const P = require(`${__hooks}/lib/photos.js`);
     const moteur = (e.requestInfo().body || {}).moteur === "pc" ? "pc" : "claude";
-    const r = require(`${__hooks}/lib/photos.js`).analyser(e.auth, O.photoDuRepas(rec), moteur);
+    const description = V.nettoyerDescription(rec.getString("description"));
+    let r;
+    if (rec.getString("photo") && !description) r = P.analyser(e.auth, O.photoDuRepas(rec), moteur);
+    else if (description) r = P.estimer(e.auth, description, moteur);
+    else throw new BadRequestError("Ce repas n'a ni photo ni description.");
     if (r.proposition) {
+      if (!description && r.proposition.description) rec.set("description", r.proposition.description);
       rec.set("analyse", r.proposition);
       rec.set("analyse_etat", "proposee");
       $app.save(rec);
@@ -548,7 +570,7 @@ cronAdd("photos_repas", "*/10 * * * *", () => {
   const N = require(`${__hooks}/lib/ntfy.js`);
   if (!O.configure()) return;
   const depuis = new Date(Date.now() - 3 * 86400000).toISOString().replace("T", " ");
-  const liste = $app.findRecordsByFilter("meals", "analyse_etat = 'attente' && photo != '' && created >= {:depuis}", "created", 5, 0, { depuis });
+  const liste = $app.findRecordsByFilter("meals", "analyse_etat = 'attente' && (photo != '' || description != '') && created >= {:depuis}", "created", 5, 0, { depuis });
   if (!liste.length || !O.disponible()) return;
   const NOMS = { petit_dej: "petit-déj", dejeuner: "déjeuner", diner: "dîner", collation: "collation" };
   for (const rec of liste) {
@@ -557,7 +579,10 @@ cronAdd("photos_repas", "*/10 * * * *", () => {
       a = JSON.parse(toString(rec.get("analyse")) || "{}") || {};
     } catch (_) {}
     try {
-      const p = { ...O.analyser(O.photoDuRepas(rec)), moteur: "pc" };
+      // La description (écrite ou corrigée par l'utilisateur) passe avant la photo.
+      const description = V.nettoyerDescription(rec.getString("description"));
+      const p = description ? { ...O.estimer(description), moteur: "pc", depuis: "description" } : { ...O.analyser(O.photoDuRepas(rec)), moteur: "pc" };
+      if (!description && p.description) rec.set("description", p.description);
       rec.set("analyse", { ...p, essais: (a.essais || 0) + 1 });
       rec.set("analyse_etat", "proposee");
       $app.save(rec);

@@ -13,7 +13,7 @@ test("base64 : identique à l'encodage de Node", () => {
 
 test("réponse de l'IA : portions bornées et arrondies au demi", () => {
   const r = V.lireReponse('{"plats":"Bún bò","proteines":1.2,"legumes":"1,5","feculents":2.8,"gras":-1,"plaisir":20,"confiance":"bonne"}');
-  assert.deepEqual(r, { plats: "Bún bò", confiance: "bonne", portions: { proteines: 1, legumes: 1.5, feculents: 3, gras: 0, plaisir: 8 } });
+  assert.deepEqual(r, { description: "Bún bò", plats: "Bún bò", confiance: "bonne", portions: { proteines: 1, legumes: 1.5, feculents: 3, gras: 0, plaisir: 8 } });
 });
 
 test("réponse de l'IA entourée de texte : le JSON est retrouvé", () => {
@@ -39,7 +39,7 @@ test("requête Ollama : image jointe, sortie structurée, mémoire libérée vit
 test("texte de notification", () => {
   assert.equal(
     V.texteProposition({ plats: "Phở gà", portions: { proteines: 1, legumes: 2, feculents: 1.5, gras: 0, plaisir: 0 } }),
-    "Phở gà : 1 paume, 2 poings, 1,5 main. Touche pour vérifier et valider.",
+    "Phở gà → 1 paume, 2 poings, 1,5 main. Touche pour vérifier et valider.",
   );
 });
 
@@ -60,4 +60,23 @@ test("réponse Claude : texte JSON, refus et réponse coupée", () => {
   assert.equal(V.texteClaude(ok), '{"plats":"phở"}');
   assert.throws(() => V.texteClaude({ stop_reason: "refusal", content: [] }), /refusé/);
   assert.throws(() => V.texteClaude({ stop_reason: "max_tokens", content: [] }), /incomplète/);
+});
+
+test("description : lue depuis la réponse de la photo, nettoyée", () => {
+  const r = V.lireReponse('{"description":"  Bol de  phở au bœuf :\\n 150 g de nouilles ","proteines":1,"legumes":1,"feculents":1.5,"gras":0,"plaisir":0,"confiance":"moyenne"}');
+  assert.equal(r.description, "Bol de phở au bœuf : 150 g de nouilles");
+});
+
+test("estimation depuis une description : requêtes Ollama et Claude sans image, portions seulement", () => {
+  const q = V.requeteTexte("qwen2.5vl:7b", "2 œufs au plat et une tartine beurrée");
+  assert.equal(q.model, "qwen2.5vl:7b");
+  assert.equal(q.messages[1].content, "Repas : 2 œufs au plat et une tartine beurrée");
+  assert.equal(q.messages[1].images, undefined);
+  assert.ok(!("description" in q.format.properties));
+  const c = V.requeteClaudeTexte("claude-opus-5-5", "salade");
+  assert.equal(c.output_config.format.schema.additionalProperties, false);
+  assert.equal(typeof c.messages[0].content, "string");
+  const r = V.lireReponse('{"proteines":2,"legumes":0,"feculents":1,"gras":1,"plaisir":0,"confiance":"bonne"}');
+  assert.equal(r.description, "");
+  assert.deepEqual(r.portions, { proteines: 2, legumes: 0, feculents: 1, gras: 1, plaisir: 0 });
 });

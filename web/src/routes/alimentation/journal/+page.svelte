@@ -81,7 +81,7 @@
         {/if}
         <span class="texte">
           <strong>{nomType(r.type)}</strong>{#if r.lieu && r.lieu !== "maison"}<span class="muted"> · {nomLieu(r.lieu)}</span>{/if}
-          {#if r.expand?.plats?.length}<span class="plats muted">{r.expand.plats.map((d) => d.nom).join(", ")}</span>{/if}
+          {#if r.description}<span class="plats muted">{r.description}</span>{:else if r.expand?.plats?.length}<span class="plats muted">{r.expand.plats.map((d) => d.nom).join(", ")}</span>{/if}
           <span class="portions">{resume(r)}</span>
           {#if r.analyse_etat === "proposee"}<span class="badge">à valider</span>{:else if r.analyse_etat === "attente"}<span class="badge">analyse en attente</span>{/if}
         </span>

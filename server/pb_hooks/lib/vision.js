@@ -3,33 +3,43 @@
 
 const TYPES = ["proteines", "legumes", "feculents", "gras", "plaisir"];
 
-const CONSIGNE = `Tu es un assistant de nutrition. On te montre la photo d'un repas (souvent cuisine maison française ou vietnamienne).
-Estime les portions avec la méthode de la main, pour UNE personne (l'assiette ou le bol au premier plan) :
+const REGLES_PORTIONS = `Estime les portions avec la méthode de la main, pour UNE personne :
 - proteines : en paumes (1 paume = environ 100 g de viande, poisson, tofu, 2 œufs) ;
 - legumes : en poings (1 poing = environ 80 g de légumes, crudités, herbes, soupe de légumes) ;
 - feculents : en mains en coupe (1 main = un petit bol de riz, nouilles, pain, pommes de terre) ;
 - gras : en pouces (1 pouce = une cuillère à soupe d'huile, beurre, sauce grasse ; une friture compte 1 à 2 pouces) ;
 - plaisir : en unités (dessert, gâteau, bonbon, boisson sucrée ; 0 sinon).
-Utilise des multiples de 0,5. Si tu ne vois pas un type d'aliment, mets 0.
-Réponds uniquement en JSON avec : plats (courte description en français), proteines, legumes, feculents, gras, plaisir, confiance ("faible", "moyenne" ou "bonne").`;
+Utilise des multiples de 0,5. Si un type d'aliment est absent, mets 0.`;
+
+const CONSIGNE = `Tu es un assistant de nutrition. On te montre la photo d'un repas (souvent cuisine maison française ou vietnamienne), pour UNE personne (l'assiette ou le bol au premier plan).
+Décris d'abord le repas en français, en une ou deux phrases simples : chaque aliment visible avec sa quantité estimée (ex. « Bol de phở au bœuf : environ 150 g de nouilles de riz, 100 g de bœuf, herbes fraîches, bouillon »). Cette description sera relue et corrigée par la personne.
+${REGLES_PORTIONS}
+Réponds uniquement en JSON avec : description, proteines, legumes, feculents, gras, plaisir, confiance ("faible", "moyenne" ou "bonne").`;
+
+const CONSIGNE_TEXTE = `Tu es un assistant de nutrition. On te donne la description d'un repas écrite par la personne qui l'a mangé (souvent cuisine maison française ou vietnamienne). Fie-toi à la description : quantités, cuisson, sauces. Si une quantité manque, prends une portion normale d'adulte.
+${REGLES_PORTIONS}
+Réponds uniquement en JSON avec : proteines, legumes, feculents, gras, plaisir, confiance ("faible", "moyenne" ou "bonne").`;
 
 /** Schéma de réponse imposé à Ollama (sorties structurées). */
+const NOMBRES = {
+  proteines: { type: "number" },
+  legumes: { type: "number" },
+  feculents: { type: "number" },
+  gras: { type: "number" },
+  plaisir: { type: "number" },
+  confiance: { type: "string", enum: ["faible", "moyenne", "bonne"] },
+};
 const SCHEMA = {
   type: "object",
-  properties: {
-    plats: { type: "string" },
-    proteines: { type: "number" },
-    legumes: { type: "number" },
-    feculents: { type: "number" },
-    gras: { type: "number" },
-    plaisir: { type: "number" },
-    confiance: { type: "string", enum: ["faible", "moyenne", "bonne"] },
-  },
-  required: ["plats", "proteines", "legumes", "feculents", "gras", "plaisir", "confiance"],
+  properties: { description: { type: "string" }, ...NOMBRES },
+  required: ["description", "proteines", "legumes", "feculents", "gras", "plaisir", "confiance"],
 };
+/** Estimation à partir d'une description : portions seulement. */
+const SCHEMA_TEXTE = { type: "object", properties: NOMBRES, required: ["proteines", "legumes", "feculents", "gras", "plaisir", "confiance"] };
 
 /** Même schéma pour Claude (sorties structurées : additionalProperties obligatoire). */
 const SCHEMA_CLAUDE = { ...SCHEMA, additionalProperties: false };
+const SCHEMA_TEXTE_CLAUDE = { ...SCHEMA_TEXTE, additionalProperties: false };
 
 /**
  * Corps de la requête Messages API de Claude (en ligne : utilisé seulement si l'utilisateur le choisit).
@@ -51,6 +61,18 @@ function requeteClaude(modele, imageBase64) {
         ],
       },
     ],
+  };
+}
+
+/** Description d'un repas → portions, par Claude (seulement si l'utilisateur le choisit). */
+function requeteClaudeTexte(modele, description) {
+  return {
+    model: modele,
+    max_tokens: 1000,
+    system: CONSIGNE_TEXTE,
+    output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA_TEXTE_CLAUDE } },
+    fallbacks: "default",
+    messages: [{ role: "user", content: `Repas : ${description}` }],
   };
 }
 
@@ -79,12 +101,32 @@ function requete(modele, imageBase64) {
   };
 }
 
+/** Description d'un repas → portions, par Ollama (même modèle que la photo : pas de changement de modèle sur le PC). */
+function requeteTexte(modele, description) {
+  return {
+    model: modele,
+    stream: false,
+    format: SCHEMA_TEXTE,
+    keep_alive: "2m",
+    options: { temperature: 0.1 },
+    messages: [
+      { role: "system", content: CONSIGNE_TEXTE },
+      { role: "user", content: `Repas : ${description}` },
+    ],
+  };
+}
+
+/** Description nettoyée (espaces, longueur) ; "" si vide. */
+function nettoyerDescription(d) {
+  return String(d || "").replace(/\s+/g, " ").trim().slice(0, 1000);
+}
+
 const demi = (x) => Math.round(x * 2) / 2;
 
 /**
  * Lit et vérifie la réponse du modèle. Toute valeur douteuse est ramenée dans des bornes sûres
  * (0 à 8 par type, au demi près) : le modèle propose, il ne décide pas.
- * @returns {{ plats: string, confiance: string, portions: Record<string, number> }}
+ * @returns {{ description: string, plats: string, confiance: string, portions: Record<string, number> }}
  */
 function lireReponse(texte) {
   let o;
@@ -99,9 +141,10 @@ function lireReponse(texte) {
     const v = Number(String(o[t] ?? 0).replace(",", "."));
     portions[t] = Number.isFinite(v) ? Math.max(0, Math.min(8, demi(v))) : 0;
   }
-  if (TYPES.every((t) => portions[t] === 0)) throw new Error("l'IA n'a reconnu aucun aliment sur la photo");
+  if (TYPES.every((t) => portions[t] === 0)) throw new Error("l'IA n'a reconnu aucun aliment");
   const confiance = ["faible", "moyenne", "bonne"].includes(o.confiance) ? o.confiance : "faible";
-  return { plats: String(o.plats || "").trim().slice(0, 200), confiance, portions };
+  const description = nettoyerDescription(o.description || o.plats);
+  return { description, plats: description.slice(0, 200), confiance, portions };
 }
 
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -123,7 +166,8 @@ function texteProposition(p) {
   const U = { proteines: "paume", legumes: "poing", feculents: "main", gras: "pouce", plaisir: "plaisir" };
   const fr = (x) => String(x).replace(".", ",");
   const morceaux = TYPES.filter((t) => p.portions[t] > 0).map((t) => `${fr(p.portions[t])} ${U[t]}${p.portions[t] >= 2 && t !== "plaisir" ? "s" : ""}`);
-  return `${p.plats ? p.plats + " : " : ""}${morceaux.join(", ")}. Touche pour vérifier et valider.`;
+  const d = p.description || p.plats || "";
+  return `${d ? (d.length > 120 ? d.slice(0, 117) + "…" : d) + " → " : ""}${morceaux.join(", ")}. Touche pour vérifier et valider.`;
 }
 
-module.exports = { TYPES, CONSIGNE, SCHEMA, requete, requeteClaude, texteClaude, lireReponse, base64, texteProposition };
+module.exports = { TYPES, CONSIGNE, CONSIGNE_TEXTE, SCHEMA, SCHEMA_TEXTE, requete, requeteTexte, requeteClaude, requeteClaudeTexte, nettoyerDescription, texteClaude, lireReponse, base64, texteProposition };

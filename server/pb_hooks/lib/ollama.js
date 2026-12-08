@@ -83,6 +83,20 @@ function analyser(imageBase64) {
   return { ...V.lireReponse(contenu), modele: modele() };
 }
 
+/** Description d'un repas → portions (même modèle que la photo). */
+function estimer(description) {
+  let rep;
+  try {
+    rep = $http.send({ url: url() + "/api/chat", method: "POST", body: JSON.stringify(V.requeteTexte(modele(), description)), headers: { "Content-Type": "application/json" }, timeout: 180 });
+  } catch (err) {
+    throw new Error("le PC ne répond pas (" + err + ")");
+  }
+  if (rep.statusCode === 404) throw new Error(`le modèle ${modele()} n'est pas installé sur le PC (ollama pull ${modele()})`);
+  if (rep.statusCode !== 200) throw new Error("Ollama a répondu " + rep.statusCode + (rep.json && rep.json.error ? " : " + rep.json.error : ""));
+  const contenu = rep.json && rep.json.message ? rep.json.message.content : "";
+  return { ...V.lireReponse(contenu), description, modele: modele() };
+}
+
 const modeleTexte = () => $os.getenv("OLLAMA_MODELE_TEXTE") || "gpt-oss:20b";
 
 /** Conversation texte (avis nutrition) avec le modèle texte du PC. @returns {{ texte: string, modele: string }} */
@@ -117,4 +131,4 @@ function photoDuRepas(rec) {
   }
 }
 
-module.exports = { configure, disponible, etat, lancer, analyser, discuter, photoDuRepas, modele, modeleTexte };
+module.exports = { configure, disponible, etat, lancer, analyser, estimer, discuter, photoDuRepas, modele, modeleTexte };

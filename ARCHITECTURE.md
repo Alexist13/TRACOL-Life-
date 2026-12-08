@@ -168,7 +168,7 @@ limitent chaque enregistrement à son propriétaire.
 | Collection | Contenu |
 |---|---|
 | `users` | prénom, fuseau, sujet ntfy, heure du bilan, cibles de portions |
-| `meals` | jour, type de repas, lieu, portions (protéines, légumes, féculents, gras, plaisir), faim, énergie, photo (plus tard), source (`manuel`, `plat`, `photo`) |
+| `meals` | jour, type de repas, lieu, description (écrite ou proposée d'après la photo, base de l'estimation), portions (protéines, légumes, féculents, gras, plaisir), faim, énergie, photo (plus tard), source (`manuel`, `plat`, `photo`) |
 | `dishes` | plat enregistré : nom, composition en portions, favori, nombre d'utilisations |
 | `drinks` | jour, type (`alcool`, `cafe`), quantité |
 | `weights` | date, poids, source (`manuel`, `withings`) |

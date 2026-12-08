@@ -38,4 +38,31 @@ function analyser(user, image, moteur) {
   return { attente: true, message: MSG_ATTENTE };
 }
 
-module.exports = { etat, analyser };
+const MSG_ATTENTE_TEXTE = "Le PC (Ollama) n'est pas allumé : la description sera estimée dès qu'il répondra (enregistre le repas), et tu recevras une notification. Tu peux aussi noter les portions toi-même.";
+
+/**
+ * Estimation des portions à partir de la description du repas (écrite ou corrigée par l'utilisateur).
+ * Mêmes règles que la photo : le PC d'abord, Claude seulement si l'utilisateur le choisit.
+ * @param {"auto"|"pc"|"claude"} moteur
+ */
+function estimer(user, description, moteur) {
+  const pref = user.getString("analyse_photo") || "demander";
+  if (moteur === "claude" || (moteur === "auto" && pref === "claude" && C.configure())) {
+    try {
+      return { proposition: { ...C.estimer(description), moteur: "claude", depuis: "description" } };
+    } catch (err) {
+      throw new BadRequestError("Estimation par Claude impossible : " + (err.message || err) + ".");
+    }
+  }
+  if (O.disponible()) {
+    try {
+      return { proposition: { ...O.estimer(description), moteur: "pc", depuis: "description" } };
+    } catch (err) {
+      return { attente: true, message: "Estimation par le PC impossible : " + (err.message || err) + ". On réessaiera plus tard." };
+    }
+  }
+  if (moteur === "auto" && pref === "demander") return { attente: true, choix: C.configure(), message: MSG_ATTENTE_TEXTE };
+  return { attente: true, message: MSG_ATTENTE_TEXTE };
+}
+
+module.exports = { etat, analyser, estimer };

@@ -135,6 +135,8 @@ export const photoApi = {
   analyser: (base64, moteur = "auto") => pb.send("/api/tracol/photo/analyser", { method: "POST", body: { image: base64, moteur } }),
   /** Analyse maintenant la photo d'un repas déjà enregistré. */
   analyserRepas: (id, moteur) => pb.send(`/api/tracol/repas/${id}/analyser`, { method: "POST", body: { moteur } }),
+  /** Portions estimées à partir de la description du repas (écrite ou corrigée). */
+  estimer: (description, moteur = "auto") => pb.send("/api/tracol/repas/estimer", { method: "POST", body: { description, moteur } }),
   etat: () => pb.send("/api/tracol/ia", { method: "GET" }),
   url: (r) => (r.photo ? pb.files.getURL(r, r.photo) : ""),
   /** Miniature carrée (journal, liste du jour). */

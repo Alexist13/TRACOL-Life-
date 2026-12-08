@@ -17,6 +17,11 @@
   let faim = $state(0);
   let energie = $state(0);
   let note = $state("");
+  /** Description du repas : écrite, ou proposée d'après la photo ; c'est elle qui sert à estimer. */
+  let description = $state("");
+  let descEstimee = $state(""); // description au moment de la dernière estimation
+  /** @type {{ kcal: Record<string, number>, coef: number } | null} */
+  let calories = $state(null);
   /** Plats ajoutés à ce repas (avec leur quantité), pour pouvoir les retirer. @type {{ plat: any, mult: number, nouveau: boolean }[]} */
   let ajouts = $state([]);
   /** @type {any[]} */
@@ -73,6 +78,9 @@
       analyseEtat = "proposee";
       iaMessage = "";
       for (const p of PORTIONS) portions[p.cle] = rep.proposition.portions[p.cle] || 0;
+      // Photo : la description proposée remplace la précédente (sauf si tu l'as modifiée depuis).
+      if (rep.proposition.description && rep.proposition.depuis !== "description" && (!description.trim() || description === descEstimee)) description = rep.proposition.description;
+      descEstimee = description;
     } else {
       analyseEtat = "attente";
       iaMessage = rep.message;
@@ -80,8 +88,22 @@
     }
   }
 
-  /** PC éteint : analyser tout de suite avec Claude (la photo part chez Anthropic). */
+  /** Estime les portions (et donc les calories) à partir de la description. */
+  async function estimer(moteur = "auto") {
+    erreur = iaMessage = "";
+    analyseEnCours = true;
+    try {
+      recevoir(await photoApi.estimer(description.trim(), moteur));
+    } catch (e) {
+      erreur = errMsg(e);
+    } finally {
+      analyseEnCours = false;
+    }
+  }
+
+  /** PC éteint : tout de suite avec Claude (en ligne : la description, ou la photo s'il n'y en a pas). */
   async function avecClaude() {
+    if (description.trim().length >= 3) return estimer("claude");
     erreur = "";
     analyseEnCours = true;
     try {
@@ -97,6 +119,7 @@
     try {
       plats = await platsApi.tous();
       photoApi.etat().then((x) => (ia = x)).catch(() => {});
+      repasApi.bilan(jour).then((b) => b.kcalParPortion && (calories = { kcal: b.kcalParPortion, coef: b.coefGrasExterieur || 1.25 })).catch(() => {});
       if (id) {
         const r = await repasApi.lire(id);
         jour = r.jour;
@@ -106,6 +129,8 @@
         faim = r.faim || 0;
         energie = r.energie || 0;
         note = r.note || "";
+        description = r.description || r.analyse?.description || r.analyse?.plats || "";
+        descEstimee = description;
         ajouts = (r.expand?.plats || []).map((plat) => ({ plat, mult: 1, nouveau: false }));
         ressenti = faim > 0 || energie > 0;
         apercu = photoApi.url(r);
@@ -115,8 +140,8 @@
         if (analyseEtat === "proposee" && analyse?.portions && PORTIONS.every((p) => !portions[p.cle])) {
           for (const p of PORTIONS) portions[p.cle] = analyse.portions[p.cle] || 0;
         }
-        if (analyseEtat === "attente") iaMessage = "Photo en attente d'analyse : elle sera faite dès que le PC (Ollama) sera allumé.";
-        if (analyseEtat === "echec") iaMessage = "L'IA n'a pas pu analyser cette photo : note les portions toi-même.";
+        if (analyseEtat === "attente") iaMessage = "En attente d'estimation : elle sera faite dès que le PC (Ollama) sera allumé.";
+        if (analyseEtat === "echec") iaMessage = "L'IA n'a pas pu estimer ce repas : corrige la description et réessaie, ou note les portions toi-même.";
       }
     } catch (e) {
       erreur = errMsg(e);
@@ -127,6 +152,10 @@
 
   const visibles = $derived(tousLesPlats ? plats : plats.slice(0, 6));
   const vide = $derived(PORTIONS.every((p) => !portions[p.cle]));
+  const descModifiee = $derived(description.trim().length >= 3 && description.trim() !== descEstimee.trim());
+  const kcalRepas = $derived(
+    calories ? Math.round(PORTIONS.reduce((t, p) => t + (portions[p.cle] || 0) * (calories.kcal[p.cle] || 0) * (p.cle === "gras" && (lieu === "restaurant" || lieu === "cantine") ? calories.coef : 1), 0)) : null,
+  );
 
   function ajouterPlat(plat) {
     for (const p of PORTIONS) portions[p.cle] = Math.round((portions[p.cle] + (plat[p.cle] || 0) * mult) * 10) / 10;
@@ -146,7 +175,7 @@
     erreur = "";
     enCours = true;
     const data = {
-      jour, type, lieu, ...portions, faim, energie, note: note.trim(),
+      jour, type, lieu, ...portions, faim, energie, note: note.trim(), description: description.trim(),
       plats: [...new Set(ajouts.map((a) => a.plat.id))],
       source: apercu ? "photo" : ajouts.length ? "plat" : "manuel",
     };
@@ -155,6 +184,8 @@
       // Enregistrer des portions proposées = les valider (même corrigées).
       data.analyse_etat = analyseEtat === "proposee" || (analyseEtat === "attente" && !vide) ? "validee" : analyseEtat;
       if (analyse) data.analyse = analyse;
+    } else if (vide && description.trim().length >= 3) {
+      data.analyse_etat = "attente"; // description seule, PC éteint : estimée plus tard
     }
     try {
       if (id) await repasApi.modifier(id, data);
@@ -198,17 +229,24 @@
       {analyseEnCours ? "Analyse de l'assiette… (jusqu'à 1 min)" : apercu ? "📷 Changer la photo" : "📷 Prendre l'assiette en photo"}
       <input type="file" accept="image/*" onchange={choisirPhoto} disabled={analyseEnCours} hidden />
     </label>
+    <label for="description" class="etiquette-desc">Description du repas</label>
+    <textarea id="description" rows="3" maxlength="1000" bind:value={description} placeholder="ex. Un grand bol de bún bò avec beaucoup d'herbes, et un nem"></textarea>
+    <p class="muted petit">{apercu ? "Proposée d'après la photo : corrige-la si besoin (quantités, sauce, cuisson…)." : "Pas de photo ? Décris ce que tu as mangé, avec les quantités si tu peux."}</p>
+    <button type="button" class="block estimer" onclick={() => estimer()} disabled={analyseEnCours || description.trim().length < 3 || (!descModifiee && analyseEtat === "proposee")}>
+      {analyseEnCours ? "Estimation…" : "✨ Estimer les portions et les calories"}
+    </button>
+    {#if descModifiee && analyseEtat === "proposee"}<p class="muted petit">Description modifiée : réestime pour mettre à jour les portions.</p>{/if}
     {#if analyseEtat === "proposee" && analyse}
-      <p class="ia">{analyse.moteur === "claude" ? "☁️ Claude" : "🖥️ PC"} · {analyse.plats ? `${analyse.plats} — ` : ""}portions proposées ({CONFIANCE[analyse.confiance] || "à vérifier"}). Vérifie et corrige ci-dessous, puis enregistre.</p>
+      <p class="ia">{analyse.moteur === "claude" ? "☁️ Claude" : "🖥️ PC"} · portions estimées d'après {analyse.depuis === "description" ? "la description" : "la photo"} ({CONFIANCE[analyse.confiance] || "à vérifier"}). Vérifie et corrige ci-dessous, puis enregistre.</p>
     {:else if analyseEtat === "validee" && analyse}
-      <p class="muted petit">{analyse.moteur === "claude" ? "☁️ Proposé par Claude" : "🖥️ Proposé par l'IA du PC"}{analyse.plats ? ` : ${analyse.plats}` : ""}, validé par toi.</p>
+      <p class="muted petit">{analyse.moteur === "claude" ? "☁️ Estimé par Claude" : "🖥️ Estimé par l'IA du PC"}, validé par toi.</p>
     {/if}
     {#if iaMessage}<p class="muted petit">{iaMessage}</p>{/if}
     {#if analyseEtat === "attente" && (choixClaude || (id && ia?.claude?.configure))}
-      <button type="button" class="block secondary claude" onclick={avecClaude} disabled={analyseEnCours}>☁️ Analyser maintenant avec Claude (en ligne)</button>
-      <p class="muted petit">La photo sera envoyée à Anthropic. Sinon, enregistre : elle attendra le PC.</p>
+      <button type="button" class="block secondary claude" onclick={avecClaude} disabled={analyseEnCours}>☁️ Estimer maintenant avec Claude (en ligne)</button>
+      <p class="muted petit">{description.trim().length >= 3 ? "La description" : "La photo"} sera envoyée à Anthropic. Sinon, enregistre : le repas attendra le PC.</p>
     {/if}
-    {#if !apercu}<p class="muted petit">{ia?.preference === "claude" && ia?.claude?.configure ? "Analysée par Claude (en ligne)." : "Analysée par l'IA de ton PC si Ollama est allumé : la photo ne quitte pas la maison."}</p>{/if}
+    {#if !apercu && !description}<p class="muted petit">{ia?.preference === "claude" && ia?.claude?.configure ? "Estimé par Claude (en ligne)." : "Estimé par l'IA de ton PC si Ollama est allumé : rien ne quitte la maison."}</p>{/if}
   </section>
 
   <div class="choix" role="radiogroup" aria-label="Type de repas">
@@ -256,6 +294,7 @@
       <h2>Portions</h2>
       <button type="button" class="lien" onclick={() => (aide = !aide)} aria-expanded={aide}>{aide ? "Masquer l'aide" : "C'est quoi une portion ?"}</button>
     </div>
+    {#if kcalRepas !== null && !vide}<p class="kcal">≈ {kcalRepas} kcal pour ce repas</p>{/if}
     {#each PORTIONS as p (p.cle)}
       <div class="portion">
         <div>
@@ -296,7 +335,7 @@
   {/if}
 
   {#if erreur}<p class="error" role="alert">{erreur}</p>{/if}
-  <button class="block enregistrer" type="submit" disabled={enCours || analyseEnCours || (vide && analyseEtat !== "attente")}>{enCours ? "Enregistrement…" : "Enregistrer"}</button>
+  <button class="block enregistrer" type="submit" disabled={enCours || analyseEnCours || (vide && analyseEtat !== "attente" && description.trim().length < 3)}>{enCours ? "Enregistrement…" : "Enregistrer"}</button>
   {#if id}<button class="danger block" type="button" onclick={supprimer}>Supprimer ce repas</button>{/if}
 </form>
 {/if}
@@ -334,6 +373,10 @@
   .photo img { width: 100%; max-height: 260px; object-fit: cover; border-radius: 10px; margin-bottom: 8px; }
   .prendre { width: 100%; }
   .claude { margin-top: 8px; }
+  .etiquette-desc { display: block; font-weight: 600; margin: 12px 0 6px; }
+  textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }
+  .estimer { margin-top: 8px; }
+  .kcal { font-weight: 700; color: var(--primary-strong); margin: 0 0 6px; }
   .prendre.charge { opacity: 0.7; }
   .ia { background: var(--primary-soft); color: var(--primary-strong); border-radius: 10px; padding: 8px 10px; margin: 8px 0 0; font-weight: 600; }
   .enregistrer { margin: 16px 0 10px; min-height: 52px; font-size: 1.05rem; }

@@ -21,7 +21,7 @@
   async function charger() {
     try {
       [enAttente, ia] = await Promise.all([
-        pb.collection("meals").getFullList({ filter: "photo != '' && (analyse_etat = 'attente' || analyse_etat = 'echec')", sort: "created", fields: "id,jour,type" }),
+        pb.collection("meals").getFullList({ filter: "(photo != '' || description != '') && (analyse_etat = 'attente' || analyse_etat = 'echec')", sort: "created", fields: "id,jour,type" }),
         photoApi.etat(),
       ]);
     } catch (e) {
@@ -32,7 +32,7 @@
 
   async function toutTraiter(moteur) {
     const liste = [...enAttente];
-    if (moteur === "claude" && !confirm(`Envoyer ${liste.length} photo${liste.length > 1 ? "s" : ""} à Claude ? Environ ${liste.length} centime${liste.length > 1 ? "s" : ""} de dollar.`)) return;
+    if (moteur === "claude" && !confirm(`Envoyer ${liste.length} repas (photo ou description) à Claude ? Environ ${liste.length} centime${liste.length > 1 ? "s" : ""} de dollar.`)) return;
     enCours = true;
     arreter = false;
     fait = 0;
@@ -68,7 +68,7 @@
       <button type="button" class="secondary" onclick={() => (arreter = true)} disabled={arreter}>{arreter ? "Arrêt après celle-ci…" : "Arrêter"}</button>
     {:else}
       {#if enAttente.length}
-        <p><strong>📷 {enAttente.length} photo{enAttente.length > 1 ? "s" : ""} de repas pas encore analysée{enAttente.length > 1 ? "s" : ""}</strong></p>
+        <p><strong>🍽️ {enAttente.length} repas pas encore estimé{enAttente.length > 1 ? "s" : ""} (photo ou description)</strong></p>
         <div class="boutons">
           {#if ia?.claude.configure}
             <button type="button" onclick={() => toutTraiter("claude")}>Tout analyser avec Claude</button>

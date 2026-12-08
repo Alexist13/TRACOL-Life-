@@ -43,10 +43,16 @@ function analyser(imageBase64) {
   return { ...V.lireReponse(V.texteClaude(json)), modele: (json && json.model) || modele() };
 }
 
+/** Description d'un repas → portions. */
+function estimer(description) {
+  const json = envoyer(V.requeteClaudeTexte(modele(), description));
+  return { ...V.lireReponse(V.texteClaude(json)), description, modele: (json && json.model) || modele() };
+}
+
 /** Réponse texte (avis nutrition). @returns {{ texte: string, modele: string }} */
 function discuter(corps) {
   const json = envoyer(corps);
   return { texte: V.texteClaude(json), modele: (json && json.model) || corps.model };
 }
 
-module.exports = { configure, analyser, discuter, modele };
+module.exports = { configure, analyser, estimer, discuter, modele };
