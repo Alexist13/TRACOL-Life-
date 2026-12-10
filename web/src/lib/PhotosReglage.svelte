@@ -44,6 +44,10 @@
   {#if ia}
     <EtatIA detail />
     <p class="muted petit">Modèle photo du PC : {ia.pc.modele} · Claude : {ia.claude.configure ? "✅ clé enregistrée" : "pas encore de clé"}</p>
+    {#if ia.claude.configure}
+      <a class="btn secondary credit" href="https://platform.claude.com/settings/billing" target="_blank" rel="noopener noreferrer">💳 Voir mon crédit Claude</a>
+      <p class="muted petit">S'ouvre dans la console Anthropic (connexion avec ton compte) : seul endroit où le solde est affiché.</p>
+    {/if}
   {/if}
   <div class="choix" role="radiogroup" aria-label="Analyse des photos">
     {#each CHOIX as c (c.cle)}
@@ -63,4 +67,5 @@
   .choix button.actif { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
   .choix span { font-size: 0.8rem; opacity: 0.8; }
   .petit { font-size: 0.8rem; }
+  .credit { display: block; text-align: center; margin: 8px 0 4px; background: transparent; color: var(--text); border: 1px solid var(--line); }
 </style>
