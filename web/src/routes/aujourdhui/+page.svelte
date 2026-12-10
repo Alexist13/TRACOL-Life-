@@ -4,6 +4,7 @@
   import BilanDuMatin from "#lib/BilanDuMatin.svelte";
   import ConseilDuJour from "#lib/ConseilDuJour.svelte";
   import PhotosEnAttente from "#lib/PhotosEnAttente.svelte";
+  import AValider from "#lib/AValider.svelte";
   import Indicateurs from "#lib/Indicateurs.svelte";
 
   const maintenant = new Date();
@@ -21,6 +22,7 @@
 
 <EtatIA />
 
+<AValider />
 <Indicateurs />
 <PhotosEnAttente />
 <BilanDuMatin />

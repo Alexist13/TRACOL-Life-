@@ -3,7 +3,8 @@
   import "@fontsource/space-grotesk/latin-600.css";
   import "@fontsource/space-grotesk/latin-700.css";
   import "../app.css";
-  import { goto } from "$app/navigation";
+  import { goto, afterNavigate } from "$app/navigation";
+  import { aValider, rafraichirAValider } from "#lib/aValider.svelte.js";
   import { page } from "$app/state";
   import { onMount } from "svelte";
   import { session, rafraichirSession } from "#lib/session.svelte.js";
@@ -41,6 +42,11 @@
     else if (session.user && publique) goto("/aujourdhui", { replaceState: true });
   });
 
+  // Pastille « à valider » sur l'onglet Repas : recalculée à chaque changement de page.
+  afterNavigate(() => {
+    if (session.user) rafraichirAValider();
+  });
+
   /** @param {string} href */
   const actif = (href) => page.url.pathname === href || page.url.pathname.startsWith(href + "/");
 </script>
@@ -53,7 +59,7 @@
       <div class="marque">TRACOL <span>Life</span></div>
       {#each onglets as o (o.href)}
         <a href={o.href} class:actif={actif(o.href)} aria-current={actif(o.href) ? "page" : undefined}>
-          <Icone nom={o.nom} />
+          <span class="icone"><Icone nom={o.nom} />{#if o.nom === "alimentation" && aValider.n}<b class="pastille" aria-label={`${aValider.n} repas à valider`}>{aValider.n}</b>{/if}</span>
           <span class="long">{o.label}</span><span class="court">{o.court || o.label}</span>
         </a>
       {/each}
@@ -100,6 +106,8 @@
     font-weight: 600;
   }
   nav a.actif { color: var(--primary-strong); }
+  .icone { position: relative; display: inline-flex; overflow: visible !important; }
+  .pastille { position: absolute; top: -5px; right: -10px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--danger); color: #fff; font-size: 0.65rem; font-weight: 700; line-height: 16px; text-align: center; }
   nav .long { display: none; }
   nav span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

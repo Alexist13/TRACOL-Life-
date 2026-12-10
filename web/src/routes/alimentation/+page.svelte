@@ -7,6 +7,7 @@
   import Compteur from "#lib/Compteur.svelte";
   import ConseilDuJour from "#lib/ConseilDuJour.svelte";
   import PhotosEnAttente from "#lib/PhotosEnAttente.svelte";
+  import AValider from "#lib/AValider.svelte";
   import AvisIA from "#lib/AvisIA.svelte";
   import { objectifApi } from "#lib/objectif.js";
   import { onMount } from "svelte";
@@ -80,6 +81,8 @@
   <h1>{libelleJour(jour)}</h1>
   <button class="secondary nav" aria-label="Jour suivant" disabled={jour >= aujourdhui()} onclick={() => allerA(decaler(jour, 1))}>›</button>
 </div>
+
+<AValider onvalide={() => charger(jour)} />
 
 {#if erreur}<p class="error" role="alert">{erreur}</p>{/if}
 
