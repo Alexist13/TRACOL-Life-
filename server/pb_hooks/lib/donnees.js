@@ -122,6 +122,87 @@ function avis(user, auj, moteur) {
   return resultat;
 }
 
+// ------------------------------------------------------------ Bilan des repas de la semaine
+
+/** Ce qui manque ou déborde sur les 7 derniers jours (pour orienter les idées de repas). */
+function ecartsRecents(user, auj) {
+  const SR = require(`${__hooks}/lib/semaine_repas.js`);
+  const n = P.numJour(auj);
+  const h = historique(user, P.versJour(n - 7), P.versJour(n - 1));
+  const cibles = objectif(user, auj).cibles;
+  const p = SR.presentation({ lundi: P.versJour(n - 7), jours: h.jours.map((j) => ({ ...j, cibles })), repas: [], resume: h.resume });
+  return { manques: p.manques, exces: p.exces };
+}
+
+/** Idées du jour si l'utilisateur a dit être en déplacement aujourd'hui (sinon undefined). */
+function deplacementDuJour(user, auj, graine) {
+  const SR = require(`${__hooks}/lib/semaine_repas.js`);
+  const carte = json(user, "deplacements") || {};
+  if (carte[auj] !== "deplacement") return undefined;
+  const e = ecartsRecents(user, auj);
+  return { idees: SR.idees({ ...e, graine: graine ?? P.numJour(auj) }), ...e };
+}
+
+/** Présentation de la semaine qui commence le lundi donné. */
+function semaineRepas(user, lundi, auj) {
+  const SR = require(`${__hooks}/lib/semaine_repas.js`);
+  const H = require(`${__hooks}/lib/historique.js`);
+  const dimanche = P.versJour(P.numJour(lundi) + 6);
+  const o = objectif(user, auj);
+  const avecCibles = (h) => h.jours.map((j) => ({ ...j, cibles: o.cibles }));
+  const h = historique(user, lundi, dimanche);
+  const hp = historique(user, P.versJour(P.numJour(lundi) - 7), P.versJour(P.numJour(lundi) - 1));
+  const repas = $app.findRecordsByFilter("meals", "owner = {:o} && jour >= {:de} && jour <= {:a}", "jour,created", 0, 0, { o: user.id, de: lundi, a: dimanche }).map((r) => ({
+    id: r.id, jour: r.getString("jour"), type: r.getString("type"), lieu: r.getString("lieu"), photo: r.getString("photo"),
+    description: r.getString("description"), collectionId: r.collection().id,
+  }));
+  const pz = poids(user.id, dimanche);
+  const pres = SR.presentation({
+    lundi, jours: avecCibles(h), repas, resume: H.resumePeriode(avecCibles(h)), precedente: H.resumePeriode(avecCibles(hp)),
+    poids: pz, repere: o.energie && !o.energie.manque ? o.energie.cible ?? o.energie.entretien : null,
+  });
+  const carte = json(user, "deplacements") || {};
+  const lundiSuivant = P.versJour(P.numJour(lundi) + 7);
+  const avis = json(user, "bilan_repas");
+  return {
+    ...pres,
+    suivante: { lundi: lundiSuivant, jours: SR.jours7(lundiSuivant).map((j) => ({ jour: j, deplacement: carte[j] === "deplacement" })) },
+    idees: SR.idees({ manques: pres.manques, exces: pres.exces, graine: Math.floor(P.numJour(lundi) / 7), parMoment: 3 }),
+    avis: avis && avis.lundi === lundi ? avis : null,
+    _repas: repas,
+  };
+}
+
+/**
+ * Avis de l'IA sur la semaine de repas. Le PC (rien ne sort) reçoit aussi les descriptions des
+ * repas ; Claude (en ligne, choisi par l'utilisateur) ne reçoit que les chiffres de la semaine.
+ */
+function avisSemaine(user, lundi, auj, moteur) {
+  const A = require(`${__hooks}/lib/avis.js`);
+  const SR = require(`${__hooks}/lib/semaine_repas.js`);
+  const s = semaineRepas(user, lundi, auj);
+  const o = objectif(user, auj);
+  const h = historique(user, lundi, s.dimanche);
+  const f = A.faits({ semaine: h.resume, cibles: o.cibles, poids: poids(user.id, s.dimanche), objectif: o.prog, energie: o.energie });
+  const deplacements = s.suivante.jours.filter((j) => j.deplacement).map((j) => j.jour);
+  const texteFaits = SR.faitsSemaine(f.texte, { lundi, dimanche: s.dimanche, deplacements, descriptions: moteur === "pc" ? s._repas.map((r) => r.description).filter(Boolean) : [] });
+  let rep;
+  if (moteur === "claude") {
+    const C = require(`${__hooks}/lib/claude.js`);
+    rep = C.discuter(SR.requeteClaude(C.modele(), texteFaits));
+  } else {
+    const OL = require(`${__hooks}/lib/ollama.js`);
+    if (!OL.disponible()) return { indisponible: true, message: "Le PC est éteint ou Ollama ne répond pas." };
+    rep = OL.discuter(SR.requeteOllama(OL.modeleTexte(), texteFaits));
+  }
+  const texte = A.nettoyer(rep.texte);
+  const resultat = { lundi, texte, nonVerifies: A.nonVerifies(texte, A.nombresDe(texteFaits)), moteur, modele: rep.modele, le: new Date().toISOString() };
+  const u = $app.findRecordById("users", user.id);
+  u.set("bilan_repas", resultat);
+  $app.save(u);
+  return resultat;
+}
+
 /** Calcule le bilan du matin d'un utilisateur et l'enregistre (un par jour, recalculé si besoin). */
 function bilanDuMatin(user, auj, heure) {
   const B = require(`${__hooks}/lib/bilan.js`);
@@ -144,6 +225,7 @@ function bilanDuMatin(user, auj, heure) {
     hier,
     poids: avec(() => poids(user.id, auj)),
     forme: avec(() => formeDe(user.id, auj)),
+    deplacement: avec(() => deplacementDuJour(user, auj)),
     finances: avec(() => require(`${__hooks}/lib/finances_donnees.js`).pourBilan(user, auj)),
     conseil: c ? c.conseil : null,
     semaine: c ? c.semaine : null,
@@ -329,4 +411,4 @@ function routeBilan(e, recalculer) {
   if (!rec) rec = bilanDuMatin(e.auth, auj, heure);
   return e.json(200, { ...JSON.parse(toString(rec.get("contenu"))), calcule: rec.getString("updated"), envoye: rec.getString("envoye_le") });
 }
-module.exports = { avis, revue, historique, objectifsDe, json, alimentation, bilan, poids, objectif, conseil, maintenant, bilanDuMatin, routeBilan };
+module.exports = { avis, semaineRepas, avisSemaine, deplacementDuJour, ecartsRecents, revue, historique, objectifsDe, json, alimentation, bilan, poids, objectif, conseil, maintenant, bilanDuMatin, routeBilan };

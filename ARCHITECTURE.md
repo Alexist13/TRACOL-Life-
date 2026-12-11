@@ -88,6 +88,14 @@ et écrire le résultat.
 - **Plats enregistrés** : un plat maison ou vietnamien (phở, bún chả, cơm tấm…) est créé une
   fois avec sa composition en portions, puis ajouté en un geste. Les derniers plats et les
   favoris sont proposés en premier.
+- **Bilan repas de la semaine** (`/alimentation/semaine`, lib `semaine_repas.js`) : mini
+  présentation en six diapos (chiffres, portions vs cibles, repas de la semaine, ce qui va / ce
+  qui coince, pistes, semaine prochaine). Le code calcule tout ; l'avis de l'IA est optionnel
+  (le PC reçoit aussi les descriptions des repas, Claude seulement les chiffres) et ses nombres
+  sont vérifiés. Notification le dimanche à 19 h (avis du PC préparé s'il est allumé).
+- **Déplacements** (`users.deplacements`) : jours « en déplacement » choisis sur la dernière
+  diapo ou sur Aujourd'hui ; ces jours-là, idées de repas faciles à trouver dehors, choisies
+  selon les manques des derniers jours, aussi dans le bilan du matin.
 - **Restaurant / cantine** : même saisie, avec un coefficient « plus gras » réglable.
 - **Suivi annexe** : alcool (verres), café (tasses), ressenti de faim et d'énergie après le repas
   (1 à 5).

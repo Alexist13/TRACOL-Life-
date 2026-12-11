@@ -299,6 +299,112 @@ routerAdd(
   $apis.requireAuth("users"),
 );
 
+// ------------------------------------------------------------ Bilan des repas de la semaine
+
+// GET /api/tracol/repas/semaine?aujourdhui=AAAA-MM-JJ[&lundi=AAAA-MM-JJ] → présentation de la semaine
+routerAdd(
+  "GET",
+  "/api/tracol/repas/semaine",
+  (e) => {
+    const q = e.request.url.query();
+    const auj = String(q.get("aujourdhui") || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("aujourdhui attendu au format AAAA-MM-JJ.");
+    const SR = require(`${__hooks}/lib/semaine_repas.js`);
+    const lundi = /^\d{4}-\d{2}-\d{2}$/.test(String(q.get("lundi") || "")) ? SR.lundiDe(String(q.get("lundi"))) : SR.semaineVisee(auj).lundi;
+    const user = $app.findRecordById("users", e.auth.id);
+    const { _repas, ...s } = require(`${__hooks}/lib/donnees.js`).semaineRepas(user, lundi, auj);
+    return e.json(200, { ...s, derniere: SR.semaineVisee(auj).lundi });
+  },
+  $apis.requireAuth("users"),
+);
+
+// POST /api/tracol/repas/semaine/avis { lundi, aujourdhui, moteur: pc|claude } → avis de l'IA sur la semaine
+routerAdd(
+  "POST",
+  "/api/tracol/repas/semaine/avis",
+  (e) => {
+    const b = e.requestInfo().body || {};
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(b.aujourdhui || "")) || !/^\d{4}-\d{2}-\d{2}$/.test(String(b.lundi || ""))) throw new BadRequestError("Dates attendues au format AAAA-MM-JJ.");
+    const moteur = b.moteur === "claude" ? "claude" : "pc";
+    const user = $app.findRecordById("users", e.auth.id);
+    try {
+      return e.json(200, require(`${__hooks}/lib/donnees.js`).avisSemaine(user, require(`${__hooks}/lib/semaine_repas.js`).lundiDe(b.lundi), b.aujourdhui, moteur));
+    } catch (err) {
+      throw new BadRequestError(`Avis de ${moteur === "claude" ? "Claude" : "ton PC"} impossible : ${err.message || err}.`);
+    }
+  },
+  $apis.requireAuth("users"),
+);
+
+// GET /api/tracol/deplacements?aujourdhui=AAAA-MM-JJ[&graine=n] → { aujourdhui: deplacement|maison|null, idees? }
+// POST /api/tracol/deplacements { aujourdhui, jours: { "AAAA-MM-JJ": "deplacement" | "maison" | null } }
+routerAdd(
+  "GET",
+  "/api/tracol/deplacements",
+  (e) => {
+    const q = e.request.url.query();
+    const auj = String(q.get("aujourdhui") || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("aujourdhui attendu au format AAAA-MM-JJ.");
+    const D = require(`${__hooks}/lib/donnees.js`);
+    const user = $app.findRecordById("users", e.auth.id);
+    const carte = D.json(user, "deplacements") || {};
+    const graine = Number(q.get("graine")) || undefined;
+    const dep = D.deplacementDuJour(user, auj, graine);
+    return e.json(200, { aujourdhui: carte[auj] || null, idees: dep ? dep.idees : null, carte });
+  },
+  $apis.requireAuth("users"),
+);
+routerAdd(
+  "POST",
+  "/api/tracol/deplacements",
+  (e) => {
+    const b = e.requestInfo().body || {};
+    const auj = String(b.aujourdhui || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("aujourdhui attendu au format AAAA-MM-JJ.");
+    const SR = require(`${__hooks}/lib/semaine_repas.js`);
+    const user = $app.findRecordById("users", e.auth.id);
+    const carte = require(`${__hooks}/lib/donnees.js`).json(user, "deplacements") || {};
+    for (const [j, v] of Object.entries(b.jours || {})) {
+      if (v === null) delete carte[j];
+      else carte[j] = v;
+    }
+    const propre = SR.nettoyerDeplacements(carte, auj);
+    user.set("deplacements", propre);
+    $app.save(user);
+    return e.json(200, { carte: propre });
+  },
+  $apis.requireAuth("users"),
+);
+
+// Le dimanche à 19 h : bilan des repas de la semaine prêt (avec l'avis du PC s'il est allumé).
+cronAdd("bilan_repas_semaine", "*/10 * * * *", () => {
+  const D = require(`${__hooks}/lib/donnees.js`);
+  const SR = require(`${__hooks}/lib/semaine_repas.js`);
+  const N = require(`${__hooks}/lib/ntfy.js`);
+  const t = D.maintenant();
+  if (SR.jourSemaine(t.jour) !== 6 || t.heure < 19) return;
+  const lundi = SR.lundiDe(t.jour);
+  for (const user of $app.findAllRecords("users")) {
+    if (user.getString("bilan_repas_envoye") === lundi) continue;
+    if (!$app.findRecordsByFilter("meals", "owner = {:o} && jour >= {:l}", "", 1, 0, { o: user.id, l: lundi }).length) continue;
+    user.set("bilan_repas_envoye", lundi);
+    $app.save(user);
+    let message = "Ce qui va, ce qui coince, et des idées pour la semaine prochaine. Touche pour voir la présentation.";
+    try {
+      const s = D.semaineRepas(user, lundi, t.jour);
+      if (s.chiffres.scoreMoyen != null) message = `Score moyen ${s.chiffres.scoreMoyen}/100, ${s.chiffres.joursSaisis} jours notés. ` + message;
+      if (require(`${__hooks}/lib/ollama.js`).disponible()) D.avisSemaine(user, lundi, t.jour, "pc");
+    } catch (err) {
+      console.log("bilan repas semaine : " + (err.message || err));
+    }
+    try {
+      if (N.configure()) N.envoyer(user, { titre: "🍽️ Ton bilan repas de la semaine", message, tags: "bar_chart", lien: "/alimentation/semaine" });
+    } catch (err) {
+      console.log("bilan repas semaine : notification impossible : " + (err.message || err));
+    }
+  }
+});
+
 // GET /api/tracol/objectif?aujourdhui=AAAA-MM-JJ → { objectif, ajustement, cibles }
 routerAdd(
   "GET",

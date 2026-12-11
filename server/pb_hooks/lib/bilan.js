@@ -162,6 +162,7 @@ function bilanDuMatin(d) {
     sectionListe("agenda", "Agenda du jour", "aujourdhui", d.agenda, "Rien de prévu aujourd'hui.", (e) => `${heureDe(e.debut) ? heureDe(e.debut) + " · " : ""}${e.titre}`),
     sectionListe("taches", "Tâches du jour", "aujourdhui", d.taches, "Aucune tâche prévue aujourd'hui.", (t) => (t.retard ? `⚠️ ${t.titre} (en retard)` : t.titre)),
     sectionMaison(d.maison),
+    sectionDeplacement(d.deplacement),
     sectionListe("priorites", "Priorités de la semaine", "court", d.priorites, "", (x) => x),
     sectionForme(d.forme),
     sectionHier(d.hier, d.energie),
@@ -182,6 +183,7 @@ function bilanDuMatin(d) {
   const agenda = parCle.agenda && parCle.agenda.etat === "ok" ? parCle.agenda.nombre : 0;
   const taches = parCle.taches && parCle.taches.etat === "ok" ? parCle.taches.nombre : 0;
   if (agenda || taches) ajouter([agenda && `${agenda} rendez-vous`, taches && `${taches} tâche${taches > 1 ? "s" : ""}`].filter(Boolean).join(" et ") + " aujourd'hui.");
+  if (parCle.deplacement) ajouter(parCle.deplacement.court);
   if (parCle.maison && parCle.maison.court) ajouter(parCle.maison.court);
   if (parCle.finances && parCle.finances.court) ajouter(parCle.finances.court);
   const prio = parCle.priorites && parCle.priorites.etat === "ok" ? parCle.priorites.lignes.find((l) => !l.startsWith("✓")) : null;
@@ -207,6 +209,14 @@ function sectionFinances(f) {
   if (f === undefined) return null;
   if (f === null) return { cle: "finances", horizon: "court", titre: "Finances", etat: "indisponible", lignes: [] };
   return { cle: "finances", horizon: "court", titre: "Finances", etat: f.court ? "alerte" : "ok", lignes: f.lignes, court: f.court };
+}
+
+/** En déplacement aujourd'hui : idées de repas (lib/semaine_repas.js). Omise sinon. */
+function sectionDeplacement(dep) {
+  if (!dep || !dep.idees) return null;
+  const lignes = dep.idees.filter((m) => m.idees.length).map((m) => `${m.nom} : ${m.idees[0].texte} (${m.idees[0].lieu.toLowerCase()})`);
+  const midi = dep.idees.find((m) => m.moment === "midi");
+  return { cle: "deplacement", horizon: "aujourdhui", titre: "🧳 En déplacement", etat: "ok", lignes, court: midi && midi.idees[0] ? `🧳 Midi en déplacement : ${midi.idees[0].texte}` : "" };
 }
 
 /** Sommeil et pas (Withings / Apple Santé). Omise s'il n'y a rien. */

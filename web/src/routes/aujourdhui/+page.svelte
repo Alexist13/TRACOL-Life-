@@ -6,6 +6,7 @@
   import PhotosEnAttente from "#lib/PhotosEnAttente.svelte";
   import AValider from "#lib/AValider.svelte";
   import Indicateurs from "#lib/Indicateurs.svelte";
+  import DeplacementJour from "#lib/DeplacementJour.svelte";
 
   const maintenant = new Date();
   const h = maintenant.getHours();
@@ -23,6 +24,7 @@
 <EtatIA />
 
 <AValider />
+<DeplacementJour />
 <Indicateurs />
 <PhotosEnAttente />
 <BilanDuMatin />

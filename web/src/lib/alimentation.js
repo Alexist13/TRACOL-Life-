@@ -154,3 +154,21 @@ export const iaLocaleApi = {
   etat: () => pb.send("/api/tracol/ia/locale", { method: "GET" }),
   lancer: () => pb.send("/api/tracol/ia/locale/lancer", { method: "POST" }),
 };
+
+/** Bilan des repas de la semaine (présentation) et avis de l'IA. */
+export const semaineApi = {
+  lire: (lundi) => pb.send(`/api/tracol/repas/semaine?aujourdhui=${aujourdhuiLocal()}${lundi ? `&lundi=${lundi}` : ""}`, { method: "GET" }),
+  avis: (lundi, moteur) => pb.send("/api/tracol/repas/semaine/avis", { method: "POST", body: { lundi, aujourdhui: aujourdhuiLocal(), moteur } }),
+};
+
+/** Jours de déplacement (« es-tu en déplacement ? ») et idées de repas. */
+export const deplacementsApi = {
+  lire: (graine) => pb.send(`/api/tracol/deplacements?aujourdhui=${aujourdhuiLocal()}${graine ? `&graine=${graine}` : ""}`, { method: "GET" }),
+  /** jours : { "AAAA-MM-JJ": "deplacement" | "maison" | null } */
+  enregistrer: (jours) => pb.send("/api/tracol/deplacements", { method: "POST", body: { aujourdhui: aujourdhuiLocal(), jours } }),
+};
+
+function aujourdhuiLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
