@@ -44,7 +44,10 @@
 
 <div class="titre">
   <h1>Musique</h1>
-  <a class="btn" href="/musique/morceau/modifier">+ Morceau</a>
+  <div class="boutons">
+    <a class="btn secondaire" href="/musique/youtube">YouTube</a>
+    <a class="btn" href="/musique/morceau/modifier">+ Morceau</a>
+  </div>
 </div>
 
 {#if erreur}<p class="error" role="alert">{erreur}</p>{/if}
@@ -79,7 +82,10 @@
       ralentir sans changer la hauteur, boucler un passage, découper le morceau en sections et suivre la partition de batterie
       pendant l'écoute.
     </p>
-    <a class="btn" href="/musique/morceau/modifier">Ajouter un morceau</a>
+    <div class="boutons">
+      <a class="btn" href="/musique/youtube">Depuis YouTube</a>
+      <a class="btn secondaire" href="/musique/morceau/modifier">Depuis un fichier</a>
+    </div>
   </section>
 {/if}
 
@@ -116,6 +122,8 @@
 <style>
   .titre { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
   .titre h1 { margin: 0; }
+  .boutons { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn.secondaire { background: transparent; color: var(--text); border: 1px solid var(--line); }
   .chiffres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .chiffres div { display: flex; flex-direction: column; }
   .chiffres strong { font-size: 1.4rem; }

@@ -1195,3 +1195,54 @@ routerAdd(
   },
   $apis.requireAuth("users"),
 );
+
+// Musique : audio d'une vidéo YouTube (yt-dlp sur le NAS), pour le travailler dans le lecteur.
+// GET  /api/tracol/musique/youtube?q=texte  → vidéos trouvées
+// POST /api/tracol/musique/youtube { url }   → morceau créé { id, titre, artiste }
+routerAdd(
+  "GET",
+  "/api/tracol/musique/youtube",
+  (e) => {
+    const q = String(e.request.url.query().get("q") || "").trim();
+    if (q.length < 2) throw new BadRequestError("Tape au moins deux caractères.");
+    return e.json(200, require(`${__hooks}/lib/youtube_exec.js`).chercher(q));
+  },
+  $apis.requireAuth("users"),
+);
+routerAdd(
+  "POST",
+  "/api/tracol/musique/youtube",
+  (e) => {
+    const corps = e.requestInfo().body || {};
+    return e.json(200, require(`${__hooks}/lib/youtube_exec.js`).importer(e.auth.id, String(corps.url || "")));
+  },
+  $apis.requireAuth("users"),
+);
+cronAdd("ytdlp_maj", "17 4 * * *", () => require(`${__hooks}/lib/youtube_exec.js`).mettreAJour());
+
+// Musique : partition récupérée depuis un lien direct vers un fichier (.gp, .gp5, MusicXML…).
+// POST /api/tracol/musique/partition { id, url }
+routerAdd(
+  "POST",
+  "/api/tracol/musique/partition",
+  (e) => {
+    const corps = e.requestInfo().body || {};
+    const rec = $app.findRecordById("mus_morceaux", String(corps.id || ""));
+    if (rec.get("owner") !== e.auth.id) throw new NotFoundError();
+    const { lienPartition } = require(`${__hooks}/lib/partition_lien.js`);
+    const verif = lienPartition(String(corps.url || ""));
+    if (!verif.ok) throw new BadRequestError(verif.erreur);
+    let f;
+    try {
+      f = $filesystem.fileFromURL(verif.url, 30);
+    } catch (err) {
+      throw new BadRequestError("Téléchargement impossible : le site refuse peut-être l'accès direct au fichier.");
+    }
+    if (f.size > 10 * 1024 * 1024) throw new BadRequestError("Fichier trop gros (plus de 10 Mo).");
+    f.name = verif.nom;
+    rec.set("partition", f);
+    $app.save(rec);
+    return e.json(200, { partition: rec.get("partition") });
+  },
+  $apis.requireAuth("users"),
+);

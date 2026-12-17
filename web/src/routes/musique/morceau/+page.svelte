@@ -8,6 +8,7 @@
   import { aujourdhui } from "#lib/jour.js";
   import Onde from "#lib/Onde.svelte";
   import Partition from "#lib/Partition.svelte";
+  import ChercherPartition from "#lib/ChercherPartition.svelte";
   import {
     NOMS_SECTIONS, VITESSES, temps, duree as fmtDuree, sections as trier, fichier, onde, morceauxLocaux,
     vitesseEntraineur, decompte, deverrouillerSon,
@@ -345,6 +346,14 @@
     }
     if (!morceau.bpm && i.tempo) morceau.bpm = i.tempo; // pour le décompte
   }
+  async function partitionAjoutee(/** @type {any} */ m) {
+    morceau = m;
+    try {
+      donneesPartition = (await (await fichier(m, "partition"))?.arrayBuffer()) || null;
+    } catch (e) {
+      erreur = errMsg(e);
+    }
+  }
   function changerPiste(/** @type {number} */ index) {
     pisteAffichee = index;
     partition?.afficher([index]);
@@ -629,6 +638,10 @@
         {/if}
         {#if morceau.notes}<p class="notes">{morceau.notes}</p>{/if}
       </section>
+
+      {#if mode === "audio" && !morceau.partition && !info}
+        <ChercherPartition {morceau} onajoutee={partitionAjoutee} />
+      {/if}
     </div>
 
     {#if donneesPartition}

@@ -170,6 +170,16 @@ sur le pupitre (et le PC).
 
 - **Morceau** (`mus_morceaux`) : l'enregistrement (MP3, M4A, WAV…) et/ou la partition Guitar Pro
   (.gp, .gp5, .gpx, MusicXML), le tempo d'origine, un objectif de vitesse.
+- **Depuis YouTube** (`/musique/youtube`) : coller un lien ou chercher par titre ; le NAS récupère
+  l'audio seul avec **yt-dlp** (`lib/youtube.js` testé, `lib/youtube_exec.js`), en M4A, sans
+  conversion, et crée le morceau. yt-dlp est dans l'image (avec Python et Node pour les défis
+  JavaScript de YouTube) et se met à jour chaque nuit dans `pb_data/outils` (tâche `ytdlp_maj`),
+  car YouTube change souvent.
+- **Trouver la partition** : recherche « artiste titre » prête sur Songsterr, Ultimate Guitar
+  (Guitar Pro), GProTab, MuseScore, Google (fichiers .gp) ; on ajoute ensuite le fichier
+  téléchargé, ou un lien direct que le NAS récupère (`lib/partition_lien.js` : https seulement,
+  pas d'adresse locale). Les sites gardent leurs fichiers derrière un compte ou un abonnement :
+  pas de téléchargement automatique depuis ces sites.
 - **Vitesse** de 40 à 150 % **sans changer la hauteur** (`preservesPitch` du lecteur audio).
 - **Boucle A-B** : glisser sur la forme d'onde, ou « A ici » / « B ici » pendant l'écoute ;
   réglage au dixième de seconde. Option **décompte** de 4 temps (au tempo ralenti) avant chaque
