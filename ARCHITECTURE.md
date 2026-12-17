@@ -163,9 +163,46 @@ la banque** (CSV ou OFX) puis importés dans l'appli.
 - Bilan du matin : soldes, budget du mois, échéances de la semaine, alerte si le solde prévu
   passe sous zéro.
 
+### 7. Musique (batterie)
+
+Un lecteur de travail « façon Guitar Pro » pour reprendre la batterie, pensé pour l'iPad posé
+sur le pupitre (et le PC).
+
+- **Morceau** (`mus_morceaux`) : l'enregistrement (MP3, M4A, WAV…) et/ou la partition Guitar Pro
+  (.gp, .gp5, .gpx, MusicXML), le tempo d'origine, un objectif de vitesse.
+- **Depuis YouTube** (`/musique/youtube`) : coller un lien ou chercher par titre ; le NAS récupère
+  l'audio seul avec **yt-dlp** (`lib/youtube.js` testé, `lib/youtube_exec.js`), en M4A, sans
+  conversion, et crée le morceau. yt-dlp est dans l'image (avec Python et Node pour les défis
+  JavaScript de YouTube) et se met à jour chaque nuit dans `pb_data/outils` (tâche `ytdlp_maj`),
+  car YouTube change souvent.
+- **Trouver la partition** : recherche « artiste titre » prête sur Songsterr, Ultimate Guitar
+  (Guitar Pro), GProTab, MuseScore, Google (fichiers .gp) ; on ajoute ensuite le fichier
+  téléchargé, ou un lien direct que le NAS récupère (`lib/partition_lien.js` : https seulement,
+  pas d'adresse locale). Les sites gardent leurs fichiers derrière un compte ou un abonnement :
+  pas de téléchargement automatique depuis ces sites.
+- **Vitesse** de 40 à 150 % **sans changer la hauteur** (`preservesPitch` du lecteur audio).
+- **Boucle A-B** : glisser sur la forme d'onde, ou « A ici » / « B ici » pendant l'écoute ;
+  réglage au dixième de seconde. Option **décompte** de 4 temps (au tempo ralenti) avant chaque
+  passage et **montée progressive** de la vitesse (ex. de 60 à 100 %, +5 % tous les 2 passages).
+- **Sections** (intro, couplet, refrain…) : une boucle enregistrée sous un nom ; un toucher la fait
+  tourner en boucle.
+- **Partition** (alphaTab) : la piste de batterie s'affiche d'office et **suit l'enregistrement** ;
+  toucher une mesure y fait sauter l'écoute. Calage par repères (`synchro` : « la mesure N
+  commence à tel instant »), alphaTab interpole entre les repères. Sans enregistrement, l'appli
+  joue la partition elle-même (vitesse, boucle sur une sélection de mesures, métronome,
+  décompte, batterie coupée pour jouer par-dessus).
+- **Hors ligne** : les fichiers ouverts une fois restent sur l'appareil (Cache Storage), la
+  bibliothèque aussi (localStorage) ; la police et la banque de sons d'alphaTab sont dans le
+  service worker.
+- **Séances** (`mus_seances`) : temps de jeu réel, vitesse max tenue (une boucle complète ou
+  20 s), sections travaillées, enregistrés au fil de l'eau. Bilan (`lib/musique.js`, testé) :
+  minutes de la semaine, jours joués, série de jours, progression de la vitesse par morceau.
+- Clavier (PC) et pédales Bluetooth de tourne-page : Espace, flèches, A / B, L, Page suivante.
+
 ### Plus tard
 
-Santé et sport, IA (photo de l'assiette, commentaires du bilan), IA locale pour les
+Musique : séparation de la batterie d'un enregistrement (piste « sans batterie ») par l'IA du PC
+(Demucs), métronome calé sur l'enregistrement. Santé et sport, IA (photo de l'assiette, commentaires du bilan), IA locale pour les
 données sensibles, ouverture au foyer (plusieurs utilisateurs).
 
 ## Modèle de données (première version)
@@ -184,6 +221,7 @@ limitent chaque enregistrement à son propriétaire.
 | `projects` / `tasks` | projet, titre, échéance, priorité, état, lien vers un objectif, source (`clickup` pour l'import) |
 | `fin_comptes` / `fin_operations` | comptes (type, solde de référence, commun) ; opérations importées ou saisies (date, libellé, montant, catégorie, `ext_id`) |
 | `fin_echeances` / `fin_regles` | revenus et charges fixes pour la projection ; règles de classement de l'utilisateur |
+| `mus_morceaux` / `mus_seances` | morceau : titre, artiste, audio, partition, BPM, sections, calage partition-audio (`synchro`), objectif de vitesse ; séance : jour, durée de jeu, vitesse max, sections travaillées |
 | `briefings` | jour, contenu calculé (JSON), date d'envoi : l'historique des bilans |
 
 ## Cycle de mise à jour

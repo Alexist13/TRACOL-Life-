@@ -16,6 +16,11 @@ RUN apk add --no-cache ca-certificates tzdata \
     && wget -q -O /tmp/pb.zip "https://github.com/pocketbase/pocketbase/releases/download/v${PB_VERSION}/pocketbase_${PB_VERSION}_linux_${TARGETARCH}.zip" \
     && mkdir -p /pb && unzip -q /tmp/pb.zip pocketbase -d /pb \
     && rm /tmp/pb.zip
+# Musique : yt-dlp (audio des vidéos YouTube) ; Python pour le lancer, Node pour les défis
+# JavaScript de YouTube. Mis à jour chaque nuit dans pb_data (tâche ytdlp_maj).
+RUN apk add --no-cache python3 nodejs \
+    && wget -q -O /usr/local/bin/yt-dlp "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp" \
+    && chmod +x /usr/local/bin/yt-dlp
 
 COPY server/pb_migrations /pb/pb_migrations
 COPY server/pb_hooks /pb/pb_hooks

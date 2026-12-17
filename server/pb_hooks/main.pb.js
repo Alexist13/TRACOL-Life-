@@ -1178,3 +1178,71 @@ routerAdd(
   },
   $apis.requireAuth("users"),
 );
+
+// Musique : bilan des séances de batterie (calculé par lib/musique.js).
+// GET /api/tracol/musique/bilan?aujourdhui=AAAA-MM-JJ
+routerAdd(
+  "GET",
+  "/api/tracol/musique/bilan",
+  (e) => {
+    const { bilan } = require(`${__hooks}/lib/musique.js`);
+    const auj = String(e.request.url.query().get("aujourdhui") || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("Paramètre aujourdhui attendu au format AAAA-MM-JJ.");
+    const seances = $app
+      .findRecordsByFilter("mus_seances", "owner = {:owner}", "jour", 0, 0, { owner: e.auth.id })
+      .map((r) => ({ jour: r.get("jour"), morceau: r.get("morceau"), duree: r.get("duree"), vitesse_max: r.get("vitesse_max") }));
+    return e.json(200, bilan(seances, auj));
+  },
+  $apis.requireAuth("users"),
+);
+
+// Musique : audio d'une vidéo YouTube (yt-dlp sur le NAS), pour le travailler dans le lecteur.
+// GET  /api/tracol/musique/youtube?q=texte  → vidéos trouvées
+// POST /api/tracol/musique/youtube { url }   → morceau créé { id, titre, artiste }
+routerAdd(
+  "GET",
+  "/api/tracol/musique/youtube",
+  (e) => {
+    const q = String(e.request.url.query().get("q") || "").trim();
+    if (q.length < 2) throw new BadRequestError("Tape au moins deux caractères.");
+    return e.json(200, require(`${__hooks}/lib/youtube_exec.js`).chercher(q));
+  },
+  $apis.requireAuth("users"),
+);
+routerAdd(
+  "POST",
+  "/api/tracol/musique/youtube",
+  (e) => {
+    const corps = e.requestInfo().body || {};
+    return e.json(200, require(`${__hooks}/lib/youtube_exec.js`).importer(e.auth.id, String(corps.url || "")));
+  },
+  $apis.requireAuth("users"),
+);
+cronAdd("ytdlp_maj", "17 4 * * *", () => require(`${__hooks}/lib/youtube_exec.js`).mettreAJour());
+
+// Musique : partition récupérée depuis un lien direct vers un fichier (.gp, .gp5, MusicXML…).
+// POST /api/tracol/musique/partition { id, url }
+routerAdd(
+  "POST",
+  "/api/tracol/musique/partition",
+  (e) => {
+    const corps = e.requestInfo().body || {};
+    const rec = $app.findRecordById("mus_morceaux", String(corps.id || ""));
+    if (rec.get("owner") !== e.auth.id) throw new NotFoundError();
+    const { lienPartition } = require(`${__hooks}/lib/partition_lien.js`);
+    const verif = lienPartition(String(corps.url || ""));
+    if (!verif.ok) throw new BadRequestError(verif.erreur);
+    let f;
+    try {
+      f = $filesystem.fileFromURL(verif.url, 30);
+    } catch (err) {
+      throw new BadRequestError("Téléchargement impossible : le site refuse peut-être l'accès direct au fichier.");
+    }
+    if (f.size > 10 * 1024 * 1024) throw new BadRequestError("Fichier trop gros (plus de 10 Mo).");
+    f.name = verif.nom;
+    rec.set("partition", f);
+    $app.save(rec);
+    return e.json(200, { partition: rec.get("partition") });
+  },
+  $apis.requireAuth("users"),
+);
