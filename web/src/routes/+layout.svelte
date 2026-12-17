@@ -20,6 +20,7 @@
     { href: "/objectifs", nom: "objectifs", label: "Objectifs" },
     { href: "/taches", nom: "taches", label: "Tâches" },
     { href: "/finances", nom: "finances", label: "Finances" },
+    { href: "/musique", nom: "musique", label: "Musique" },
     { href: "/plus", nom: "plus", label: "Plus" },
   ];
 
@@ -64,7 +65,7 @@
         </a>
       {/each}
     </nav>
-    <main>
+    <main class:large={page.url.pathname === "/musique/morceau"}>
       {@render children()}
     </main>
   </div>
@@ -140,5 +141,7 @@
     nav .long { display: inline; }
     nav .court { display: none; }
     main { max-width: 760px; padding: 32px 24px; }
+    /* Lecteur de musique : la partition a besoin de place */
+    main.large { max-width: 1400px; }
   }
 </style>

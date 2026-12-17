@@ -1178,3 +1178,20 @@ routerAdd(
   },
   $apis.requireAuth("users"),
 );
+
+// Musique : bilan des séances de batterie (calculé par lib/musique.js).
+// GET /api/tracol/musique/bilan?aujourdhui=AAAA-MM-JJ
+routerAdd(
+  "GET",
+  "/api/tracol/musique/bilan",
+  (e) => {
+    const { bilan } = require(`${__hooks}/lib/musique.js`);
+    const auj = String(e.request.url.query().get("aujourdhui") || "");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(auj)) throw new BadRequestError("Paramètre aujourdhui attendu au format AAAA-MM-JJ.");
+    const seances = $app
+      .findRecordsByFilter("mus_seances", "owner = {:owner}", "jour", 0, 0, { owner: e.auth.id })
+      .map((r) => ({ jour: r.get("jour"), morceau: r.get("morceau"), duree: r.get("duree"), vitesse_max: r.get("vitesse_max") }));
+    return e.json(200, bilan(seances, auj));
+  },
+  $apis.requireAuth("users"),
+);

@@ -1,7 +1,8 @@
 # TRACOL Life
 
 L'application unique de gestion de ma vie : alimentation et poids, bilan du matin, objectifs à
-court, moyen et long terme, tâches, agenda, maison. Hébergée sur le NAS, utilisable sur iPhone,
+court, moyen et long terme, tâches, agenda, maison, finances, et un lecteur de travail pour la
+batterie (ralentir, boucler, sections, partition Guitar Pro qui suit l'écoute). Hébergée sur le NAS, utilisable sur iPhone,
 iPad et PC (appli web installable).
 
 - Architecture et choix techniques : [ARCHITECTURE.md](ARCHITECTURE.md)
